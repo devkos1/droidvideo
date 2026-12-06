@@ -1,55 +1,42 @@
-# DroidVideo – egyszerű használati útmutató
+# DroidVideo – használati útmutató
 
-A telefonod kamerája a számítógépeden. Ingyenes, nyílt forráskódú, vízjel nélkül. Készítő: **devkos1**.
+Használj bármilyen Android 7.0+ telefont Windows webkameraként és mikrofonként — USB-n vagy Wi-Fi-n, akár 4K30 vagy 1080p60 minőségben. Ingyenes, nyílt forráskódú DroidCam-, Iriun-, iVCam- és Camo-alternatíva, vízjel és reklámok nélkül.
 
-## Csak két fájl kell
+## Letöltés és indítás
 
-A [letöltési oldalon](https://github.com/devkos1/droidvideo/releases/tag/v0.3.4) töltsd le az **APK-t a telefonodra**, az **EXE-t a számítógépedre**. Az EXE-ben benne van az ADB, az OBS-bővítmény és a virtuális kamera. Külön ZIP-re vagy parancssorra nincs szükség.
+A [legújabb kiadásnál](https://github.com/devkos1/droidvideo/releases/latest) két fájl van:
 
-Android 9 vagy újabb, illetve 64 bites Windows 10/11 szükséges. OBS-adáshoz OBS Studio 32.x 64 bit kell. Az alapnyelv angol; az EN/HU gombbal válthatsz magyarra.
+1. Nyisd meg a **DroidVideo-0.4.0-Windows.exe** fájlt a számítógépeden. Benne van az ADB, az OBS-bővítmény és a Windows virtuális kamera is — nem kell külön telepíteni semmit.
+2. Tedd fel a **DroidVideo-0.4.0-Android.apk** appot a telefonodra:
+   - olvasd be a Windows programban megjelenő **QR-kódot** a telefon kamerájával, **vagy**
+   - dugd be a telefont USB-adatkábellel, és kattints fent a **Telefonos app telepítése (1 kattintás)** gombra.
+3. Nyisd meg a DroidVideót a telefonon: az **interaktív beállító** automatikusan ellenőrzi a kamera/mikrofon engedélyeket, az USB-hibakeresést (vagy a Wi-Fi-t), és gombnyomásra pontosan a megfelelő Android-beállításba ugrik.
+4. A Windows programban a telefon magától megjelenik felül:
+   - **USB-vel:** kattints a **Csatlakozás és indítás** gombra.
+   - **Wi-Fi-vel:** kapcsold be a telefonon a Wi-Fi kamerát, majd a Windows appban írd be a telefonon látható **6 jegyű kódot** és kattints a Csatlakozásra.
 
-## Indítsd el a képet
+## Használat OBS Studióban (kép + telefonos hang)
 
-1. Telepítsd az APK-t. Nyisd meg a telefonos DroidVideo appot, és engedélyezd a kamerát és mikrofont. Androidon szükség lehet a böngészőből vagy fájlkezelőből történő telepítés engedélyezésére.
-2. Nyisd meg az EXE-t a gépen.
-3. Csatlakoztasd a telefont USB-adatkábellel. Kapcsold be az **USB-hibakeresést**, és fogadd el a telefonon megjelenő engedélykérést.
-4. A Windows appban válaszd a telefont, majd **Csatlakozás → Élőkép indítása**.
+1. Zárd be teljesen az OBS Studiót.
+2. A DroidVideóban kattints az **OBS Studio** melletti **Telepítés** gombra, és fogadd el a Windows engedélykérését.
+3. Nyisd meg újra az OBS-t: **Források → + → DroidVideo Camera + Audio**.
 
-**Hol van az USB-hibakeresés?** A telefon Beállítások → A telefonról menüjében koppints hétszer a **Buildszámra**. Lépj vissza, keresd meg a **Fejlesztői beállítások** menüt, és kapcsold be az **USB-hibakeresést**. A nevek telefononként eltérhetnek. Egyes telefonokhoz gyártói USB-illesztőprogram kell; ha a gép nem látja a telefont, próbáld Wi-Fi-n.
+A telefon mikrofonja (48 kHz AAC-LC, zajszűrős Beszéd vagy nyers Stúdió mód) alapértelmezetten bekapcsol, amint a telefonon megadtad a mikrofonengedélyt. Az OBS-forrás tulajdonságainál telefonos vagy PC-s mikrofont is választhatsz. **4K-hoz ezt az OBS-forrást használd**, és hagyd kikapcsolva a Windows virtuális kamerát.
 
-**Kábel nélkül:** mindkét eszköz legyen ugyanazon a Wi-Fi-n. A telefon DroidVideo appjában kapcsold be a Wi-Fi-megosztást, másold ki a párosítási linket, és illeszd a Windows app Wi-Fi mezőjébe. Kattints a Csatlakozás gombra. Az app megméri a kapcsolatot, és minőséget ajánl.
+## Használat Discordban, Zoomban, Teamsben vagy böngészőben
 
-## OBS-adás
+1. Indítsd el a videót a DroidVideóban.
+2. Kapcsold be a **Windows virtuális kamera** kapcsolót (első alkalommal fel is telepíti a kamerát).
+3. Indítsd újra a videóhívó appot vagy böngészőt, és válaszd a **DroidVideo Camera** eszközt.
 
-1. Zárd be az OBS-t. A DroidVideo OBS-részénél kattints a **Telepítés**, majd az **OBS-bővítmény telepítése** gombra. Fogadd el a Windows engedélykérését.
-2. Nyisd meg újra az OBS-t. **Források → + → DroidVideo Camera + Audio**.
-3. Indítsd az élőképet a DroidVideo appban. A kép automatikusan megjelenik.
+> A **DroidVideo Camera** 64 bites DirectShow-alkalmazásokban működik (Discord, Zoom, OBS, Chrome, Edge, Firefox). A külön Windows virtuális mikrofon meghajtó fejlesztés alatt áll; az OBS-en belüli telefonos hanghoz nincs rá szükség.
 
-Hanghoz válassz mikrofont a DroidVideo appban. Az OBS-forrás tulajdonságainál telefonos vagy PC-s mikrofont választhatsz. A DroidVideo előnézete néma.
+## Tippek régi telefonokhoz és hosszú adásokhoz
 
-**4K-ban ezt az OBS-forrást használd, és hagyd kikapcsolva a Windows virtuális kamerát.** Ez kevesebb képmásolással jár. A képet az OBS-ben a jobb kattintás → Átalakítás menüben forgathatod.
+- **Régi vagy melegedő telefon?** Válaszd a **Takarékos** bitrátát, és kapcsold ki a **Telefonos előnézet (ki = hűvösebb)** kapcsolót. A telefonon a **Sötét** gomb elsötétíti a képernyőt, miközben az adás a háttérben tovább fut.
+- **Kisebb PC-terhelés:** kattints a **Háttérbe** (tálca) vagy az **Előnézet szünet** gombra — az asztali dekódolás leáll, az OBS és a virtuális kamera viszont teljes minőségben megy tovább.
+- **Kamerafunkciók:** objektívváltás, zoom, expozíció, képre kattintós fókusz + fókuszrögzítés, fehéregyensúly, képstabilizálás (OIS/EIS), kézi elforgatás, tükrözés, harmadoló rács, vaku, élő hangszintmérő, akku-% és hőmérséklet kijelzés.
 
-## Más videóhívó vagy kameraapp
+## Megjegyzések
 
-Indítsd a videót, majd kattints a **Windows virtuális kamera → Bekapcsolás** gombra. Első alkalommal a kamera települ is; fogadd el a Windows engedélykérését. Nyisd meg vagy indítsd újra a másik alkalmazást, és válaszd a **DroidVideo Camera** eszközt.
-
-A külső hangkábeles megoldást eltávolítottuk a fejlesztői változatból. A saját DroidVideo Microphone driver még nem érhető el. Az OBS-forrás telefonos hangjához nem kell külön mikrofon-driver.
-
-A kamera 64 bites DirectShow-alkalmazásokat támogat, nem minden Windows-programmal működik. A DroidVideo maradjon futva.
-
-## Tippek
-
-- Sima mozgáshoz próbáld az 1080p60-at, több részlethez a 4K30-at, ha a telefon támogatja. Akadásnál válts 1080p-re, USB-re vagy a közvetlen OBS-forrásra.
-- Válthatsz kamerát, zoomolhatsz, mikrofont választhatsz, a képre koppintva fókuszálhatsz.
-- A telefon **Sötétítés** gombja elsötétíti a képernyőt. Hosszan nyomva visszatérnek a kezelőszervek. A bekapcsológombbal le is zárhatod; ezt hosszabb adás előtt próbáld ki a saját telefonodon.
-- A párosítási linket ne oszd meg másokkal. A kép és hang a saját eszközeiden és helyi hálózatodon marad.
-
-Ez előzetes kiadás. A Windows EXE még nincs hiteles tanúsítvánnyal aláírva, ezért megjelenhet ismeretlen kiadóra vagy SmartScreenre vonatkozó figyelmeztetés. A szerzőnév nem helyettesíti a digitális aláírást. Ne kapcsold ki a rendszer biztonsági védelmét. [Ellenőrzési állapot](TESTING.hu.md).
-
-## Frissítés 0.3.4-re
-
-Zárd be teljesen az OBS-t. Nyisd meg az új EXE-t, majd a Setup résznél telepítsd újra az OBS-bővítményt. Ezután indítsd újra az OBS-t. A már telepített kompatibilis virtuális kamerát a program újratelepítés nélkül használja.
-
-## Varázsló és háttérmód
-
-Induláskor válassz az OBS és a más kameraalkalmazás között. A varázsló végigvezet a telepítésen. Adás közben a Futtatás a háttérben gomb leállítja az asztali előnézetet és az értesítési területre küldi az appot. Dupla kattintás az ikonon: visszatérés. Jobb kattintás: kilépés. Tárhelyhiba esetén a telefon Beállítások → Tárhely menüjében szabadíts fel helyet, majd próbáld újra a telepítést.
+Android 7.0+ és 64 bites Windows 10/11 szükséges. A Windows EXE jelenleg nincs digitálisan aláírva, ezért a Windows SmartScreen figyelmeztetést mutathat — ellenőrizheted a kiadás SHA-256 összegét, vagy saját magad is lefordíthatod a forrásból ([BUILD.md](BUILD.md)). [Ellenőrzési állapot](TESTING.hu.md).

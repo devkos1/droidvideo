@@ -30,11 +30,12 @@ class Decoder {
     }
     FrameOutput output;
     UINT32 width=0,height=0,fps=30,angle=0,decodedWidth=0,decodedHeight=0;
+    bool mirror=false;
     LONGLONG time=0;
     std::vector<uint8_t> contiguous;
     bool writeCpu(uint8_t *data){
         auto uv=data+size_t(decodedWidth)*decodedHeight;
-        return output.write(data,uv,width,height,fps,angle,decodedWidth);
+        return output.write(data,uv,width,height,fps,angle,decodedWidth,mirror);
     }
     void outputType(){
         reusableSample.Reset();staging.Reset();
@@ -62,7 +63,7 @@ class Decoder {
             D3D11_MAPPED_SUBRESOURCE mapped{};checked(context->Map(staging.Get(),0,D3D11_MAP_READ,0,&mapped));
             auto *base=static_cast<uint8_t*>(mapped.pData);
             bool written=false;
-            try{written=output.write(base,base+size_t(desc.Height)*mapped.RowPitch,width,height,fps,angle,mapped.RowPitch);}
+            try{written=output.write(base,base+size_t(desc.Height)*mapped.RowPitch,width,height,fps,angle,mapped.RowPitch,mirror);}
             catch(...){context->Unmap(staging.Get(),0);throw;}
             context->Unmap(staging.Get(),0);
             if(written)signalFrame(1);
@@ -84,8 +85,8 @@ class Decoder {
         if(writeCpu(contiguous.data()))signalFrame(1);
     }
 public:
-    void configure(UINT32 w,UINT32 h,UINT32 rate,UINT32 rotation,bool reset){
-        angle=rotation;
+    void configure(UINT32 w,UINT32 h,UINT32 rate,UINT32 rotation,bool reset,bool flip){
+        angle=rotation;mirror=flip;
         if(transform&&width==w&&height==h&&fps==rate){
             if(reset){checked(transform->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH,0));checked(transform->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM,0));}
             return;
@@ -142,9 +143,9 @@ int decodeH264(){
         Decoder decoder;signalFrame('R');uint32_t header[8];std::vector<uint8_t> bytes;
         while(readAll(header,sizeof(header))){
             const auto w=header[1],h=header[2],rate=header[3],rotation=header[4],flags=header[5],size=header[6];
-            if(header[0]!=0x43485644||w<48||h<48||w>3840||h>3840||(w&1)||(h&1)||rate<1||rate>60||rotation>270||rotation%90||size==0||size>16*1024*1024||(flags&~257U))throw std::runtime_error("Invalid encoded camera frame.");
+            if(header[0]!=0x43485644||w<48||h<48||w>3840||h>3840||(w&1)||(h&1)||rate<1||rate>60||rotation>270||rotation%90||size==0||size>16*1024*1024||(flags&~769U))throw std::runtime_error("Invalid encoded camera frame.");
             bytes.resize(size);if(!readAll(bytes.data(),size))throw std::runtime_error("Incomplete encoded camera frame.");
-            decoder.configure(w,h,rate,rotation,!!(flags&256));decoder.input(bytes,!!(flags&1));
+            decoder.configure(w,h,rate,rotation,!!(flags&256),!!(flags&512));decoder.input(bytes,!!(flags&1));
         }
         decoder.finish();
     }catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());result=3;}

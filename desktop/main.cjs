@@ -17,6 +17,7 @@ else {
       }});
       await components.refresh();
       backend = await startServer({components,enterBackground:()=>window?.hide(),openLicenses:()=>shell.openPath(path.join(resourceRoot,'licenses')),
+        openDownload:()=>shell.openExternal('https://github.com/devkos1/droidvideo/releases/latest'),
         adbPath:path.join(resourceRoot,'platform-tools','adb.exe'),
         nativePath:path.join(resourceRoot,'native'),
         apkPath:app.isPackaged?path.join(resourceRoot,'DroidVideo.apk'):undefined});

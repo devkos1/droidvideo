@@ -1,41 +1,332 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DroidVideo</title><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="stylesheet" href="/style.css"></head>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DroidVideo</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
 <body>
-<aside class="rail"><a class="brand" href="/"><img class="brand-mark" src="/icon.svg" alt="" width="42" height="42"><span>DroidVideo<small>YOUR PHONE. YOUR CAMERA.</small></span></a><div class="workspace-label" data-hu="MUNKATERÜLET">WORKSPACE</div><div class="nav-item selected"><span>◉</span> <span data-hu="Kamera">Camera</span><span class="nav-dot"></span></div><button class="nav-item" id="guide" data-hu="↗ OBS és virtuális kamera">↗ OBS & virtual camera</button><div class="rail-bottom"><span class="open-dot"></span> <span data-hu="Nyílt forráskódú">Open source</span><br><small data-hu="Ingyenes. Vízjel nélkül.">Free. No watermark.</small><br><small>v0.3.4 · by devkos1</small></div></aside>
-<main><header><div><div class="eyebrow">USB + WI-FI CAMERA STUDIO</div><h1 data-hu="A telefonod, új nézőpontból.">A new angle on your phone.</h1><p data-hu="Tiszta kép. Szabad kapcsolat. Készen az adásra.">Clear picture. Open connection. Ready to go live.</p></div><div class="header-actions"><button id="background" class="small-button" data-hu="Futtatás a háttérben">Run in background</button><button id="previewToggle" class="small-button">Pause preview</button><button id="language" class="small-button">EN / HU</button><div class="connection-badge" id="connectionBadge"><span></span><b id="connectionText">Disconnected</b></div></div></header>
-<section class="device-bar"><div class="device-icon">↯</div><select id="transport" aria-label="Connection"><option value="usb">USB</option><option value="wifi">Wi-Fi</option></select><div class="device-heading"><strong id="deviceTitle">Android</strong><small id="deviceHint" data-hu="Nyisd meg a DroidVideo appot">Open DroidVideo on your phone</small></div><select id="device" aria-label="Phone"></select><button class="icon-button" id="refresh" title="Refresh USB">↻</button><button id="connect" class="button secondary">Connect</button></section>
-<section class="wifi-panel" id="wifiPanel" hidden><label for="pairing" data-hu="Párosítási link a telefon Wi-Fi menüjéből">Pairing link from the phone’s Wi-Fi menu</label><input id="pairing" type="password" autocomplete="off" placeholder="droidvideo://192.168…?key=…&fp=…"><p class="field-note" data-hu="Ugyanarra a Wi-Fi-re csatlakozz. A link titkos párosítási adatokat tartalmaz; ne oszd meg nyilvánosan.">Connect to the same Wi-Fi. The link contains private pairing credentials; do not publish it.</p></section>
-<div class="studio-grid"><section class="preview-card"><div class="card-heading"><h2 data-hu="Élőkép">Live preview</h2><div class="preview-tags"><span id="modeTag">—</span><span class="muted">H.264 + AAC</span></div></div><div class="viewfinder"><canvas id="video" aria-label="Camera preview, click to focus"></canvas><div class="empty-state" id="empty"><div class="camera-symbol"><span></span></div><h3 id="previewHeadline" data-hu="Itt kezdődik a következő adásod.">Your next stream starts here.</h3><p id="previewHint" data-hu="Csatlakozz, válassz kamerát, majd indítsd az élőképet.">Connect, choose a camera, and start the video.</p><div class="empty-pills"><span>4K / 30 fps</span><span>1080p / 60 fps</span><span data-hu="Vízjel nélkül">No watermark</span></div></div><div class="live-label" id="live" hidden><i></i> LIVE</div></div>
-<div class="preview-footer"><span><i class="status-dot" id="statusDot"></i><span id="streamState"></span></span><span id="resolution">—</span></div><div class="metrics"><div><span data-hu="MÉRT KÉPFRISSÍTÉS">MEASURED FRAME RATE</span><strong id="fps">—</strong></div><div><span data-hu="VIDEÓ ADATSEBESSÉGE">VIDEO BITRATE</span><strong id="bitrate">—</strong></div><div><span data-hu="ÁTVITEL">CONNECTION</span><strong id="transportMetric">USB</strong></div></div>
-<div class="network-card"><div class="label-row"><strong data-hu="Wi-Fi minőség">Wi-Fi quality</strong><button id="measure" class="small-button" data-hu="Mérés">Measure</button></div><p id="networkResult" class="field-note"></p><button id="recommend" class="text-button" data-hu="Ajánlott minőség alkalmazása">Apply recommended quality</button><button id="getPairing" class="text-button" data-hu="Wi-Fi-link átvétele USB-n">Get Wi-Fi link over USB</button></div>
-<div class="obs-strip"><div class="obs-symbol">↗</div><div><strong data-hu="OBS-bővítmény + hang">OBS plug-in + audio</strong><p data-hu="Források → + → DroidVideo Camera + Audio">Sources → + → DroidVideo Camera + Audio</p></div><button class="text-button" id="obsHelp" data-hu="Telepítés →">Setup →</button></div>
-<div class="network-card"><div class="label-row"><div><strong data-hu="Windows virtuális kamera">Windows virtual camera</strong><p class="field-note" data-hu="Más videóhívó és kameraalkalmazásokhoz. OBS-ben használd a fenti DroidVideo-forrást a kisebb terheléshez.">For video calls and camera apps. In OBS, use the DroidVideo source above for lower overhead.</p></div><button id="virtual" class="button secondary">Enable</button></div><p id="virtualStatus" class="field-note"></p></div></section>
-<section class="controls-card"><div class="card-heading"><h2 data-hu="Kamera beállításai">Camera controls</h2><span class="mini-label">SYNC</span></div><div class="controls-body"><label for="camera" data-hu="Objektív">Lens</label><select id="camera"></select><label for="mode" data-hu="Videó minősége">Video quality</label><select id="mode"></select><p class="field-note" data-hu="Csak a telefon által támogatott módok. Gyenge fényben az fps csökkenhet.">Only modes supported by your phone. Low light may reduce frame rate.</p><div class="divider"></div><div class="label-row"><label for="zoom">Zoom</label><output id="zoomValue">1×</output></div><input id="zoom" type="range" min="1" max="1" step="0.05" value="1"><div class="range-ends"><span id="zoomMin">1×</span><span id="zoomMax">1×</span></div><div class="label-row"><label for="exposure" data-hu="Expozíciókompenzáció">Exposure compensation</label><output id="exposureValue">0</output></div><input id="exposure" type="range" min="0" max="0" value="0"><div class="divider"></div><div class="setting-row"><div><strong data-hu="Autofókusz">Autofocus</strong><small data-hu="Kattints az élőképre a fókuszhoz.">Click the preview to focus.</small></div><button class="small-button" id="autofocus">Auto</button></div><div class="setting-row"><strong data-hu="Folyamatos fény">Torch</strong><input class="switch" type="checkbox" id="torch" aria-label="Torch"></div>
-<div class="divider"></div><label for="audio" data-hu="Telefon mikrofonja">Phone microphone</label><select id="audio"></select><label for="channels" data-hu="Hangcsatornák">Audio channels</label><select id="channels"><option value="1" data-hu="Monó · 48 kHz">Mono · 48 kHz</option><option value="2" data-hu="Sztereó · 48 kHz">Stereo · 48 kHz</option></select><p id="audioStatus" class="field-note"></p><button id="refreshAudio" class="text-button" data-hu="Bemenetek frissítése">Refresh inputs</button><p class="field-note" data-hu="PC-mikrofont az OBS-bővítmény tulajdonságainál választhatsz. Az előnézet néma.">Choose a PC microphone in the OBS plug-in properties. Preview is muted.</p><button class="button primary start-button" id="start">Start video</button><p class="local-note" data-hu="⌁ A kép és a hang helyben marad. Nincs felhő.">⌁ Video and audio stay local. No cloud.</p></div></section></div>
-<details class="setup" open><summary data-hu="Első indítás? Kezdd itt!">First time? Start here!</summary><div class="setup-content"><ol>
-<li data-hu="Telepítsd a DroidVideo APK-t a telefonra. Nyisd meg, és engedélyezd a kamerát és mikrofont.">Install the DroidVideo APK on your phone. Open it and allow the camera and microphone.</li>
-<li data-hu="USB: csatlakoztasd a telefont adatkábellel. Kapcsold be az USB-hibakeresést, és fogadd el a telefonon az engedélykérést. A számítógéphez szükséges eszközök már benne vannak ebben az appban.">USB: plug in your phone with a data cable. Turn on USB debugging and accept the prompt on your phone. The PC connection tools are already included.</li>
-<li data-hu="Fent válaszd a Csatlakozás, majd az Élőkép indítása gombot.">Click Connect above, then Start video.</li>
-<li data-hu="OBS: zárd be az OBS-t, kattints a Telepítés gombra az OBS-résznél, majd indítsd újra az OBS-t. Adj hozzá egy DroidVideo Camera + Audio forrást.">OBS: close OBS, click Setup in the OBS section, then reopen OBS. Add a DroidVideo Camera + Audio source.</li></ol>
-<details><summary data-hu="Hol van az USB-hibakeresés?">Where is USB debugging?</summary><p data-hu="A telefon Beállítások → A telefonról menüjében koppints hétszer a Buildszámra. Lépj vissza, keresd a Fejlesztői beállítások menüt, és kapcsold be az USB-hibakeresést. A menük neve telefononként eltérhet.">On your phone, open Settings → About phone and tap Build number seven times. Go back, find Developer options and turn on USB debugging. Menu names vary by phone.</p></details>
-<p data-hu="Kábel nélkül: mindkét eszköz legyen ugyanazon a Wi-Fi-n. A telefon Wi-Fi menüjében kapcsold be a megosztást, majd másold ide a párosítási linket.">Without a cable: connect both devices to the same Wi-Fi. Enable sharing in the phone's Wi-Fi menu, then paste its pairing link here.</p>
-<button class="button secondary" id="install" data-hu="Telefonos app telepítése USB-n">Install phone app over USB</button>
-<details><summary data-hu="Haladó beállítások">Advanced settings</summary><div class="adb-path"><label for="adbPath" data-hu="Saját ADB használata (opcionális)">Use your own ADB (optional)</label><div><input id="adbPath" placeholder="C:\platform-tools\adb.exe"><button class="button secondary" id="saveAdb" data-hu="Beállítás">Set path</button></div></div></details>
-</div></details><footer><span>DroidVideo / 0.3.4 preview</span><span>by devkos1 · <button id="licenses" class="text-button" data-hu="Licencek és forráskód">Licenses & source</button></span></footer></main>
-<div id="toast" role="status" hidden></div><dialog id="obsDialog"><div class="dialog-top"><div class="eyebrow">DROIDVIDEO + OBS</div><button id="closeDialog" class="icon-button">×</button></div>
-<h2 data-hu="Kép és hang az OBS-ben">Picture and sound in OBS</h2>
-<ol><li data-hu="Zárd be az OBS-t, majd nyomd meg az alábbi gombot. A Windows engedélykérését fogadd el.">Close OBS, then click the button below. Accept the Windows permission prompt.</li>
-<li data-hu="Nyisd meg újra az OBS-t. A Források panelen kattints a + jelre, majd válaszd a DroidVideo Camera + Audio lehetőséget.">Reopen OBS. In Sources, click + and choose DroidVideo Camera + Audio.</li>
-<li data-hu="Indítsd az élőképet a DroidVideo appban. A kép automatikusan megjelenik az OBS-ben.">Start video in DroidVideo. Your picture appears in OBS automatically.</li></ol>
-<button id="setupObs" class="button primary" data-hu="OBS-bővítmény telepítése">Install OBS plug-in</button><p id="setupStatus" role="status" class="field-note"></p>
-<p data-hu="Hanghoz válassz mikrofont a DroidVideo appban. Az OBS-forrás beállításaiban telefonos vagy PC-s mikrofont is választhatsz.">For sound, choose a microphone in DroidVideo. The OBS source settings let you choose phone sound or a PC microphone.</p>
-<p class="field-note" data-hu="4K-hoz ez az ajánlott OBS-forrás. Ilyenkor a Windows virtuális kamerát nem szükséges bekapcsolni. A DroidVideo maradjon futva.">This is the recommended OBS source for 4K. Leave Windows virtual camera off when using this source. Keep DroidVideo running.</p>
-<p class="field-note" data-hu="Más kameraalkalmazáshoz indítsd a videót, és kattints a Windows virtuális kamera Bekapcsolás gombjára. Az első alkalommal az app telepíti is. A másik alkalmazásban válaszd a DroidVideo Camera eszközt. Hanghoz állítsd be az előnézet alatt a DroidVideo Microphone kimenetet.">For another camera app, start video and click Enable under Windows virtual camera. The first click also installs it. In your other app, choose DroidVideo Camera. For sound, set up DroidVideo Microphone below the preview.</p>
-</dialog>
-<template id="microphoneControls"><div class="network-card"><strong>DroidVideo Microphone</strong><p class="field-note" data-hu="A külső hangkábel támogatása megszűnt. A saját mikrofon-driver még nem érhető el.">External audio-cable support has been removed. The native microphone driver is not available yet.</p><div class="label-row"><button id="setupMic" class="small-button" disabled>Set up microphone</button><button id="microphone" class="button secondary" disabled>Enable</button></div><p id="microphoneStatus" class="field-note" role="status"></p></div></template>
-<dialog id="welcomeDialog"><div class="dialog-top"><div class="eyebrow" data-hu="GYORS BEÁLLÍTÁS">QUICK SETUP</div><button id="skipWelcome" class="small-button" data-hu="Később">Later</button></div>
-<h2 id="welcomeTitle"></h2><p id="welcomeText"></p>
-<div id="welcomeChoice"><button id="chooseObs" class="button primary">OBS Studio</button> <button id="chooseCamera" class="button secondary" data-hu="Más kameraalkalmazás">Other camera app</button></div>
-<div id="welcomePc" hidden><button id="welcomeInstall" class="button primary"></button><p id="welcomeStatus" role="status"></p></div>
-<div id="welcomePhone" hidden><select id="welcomeDevice" aria-label="Android phone"></select><button id="welcomeRefresh" class="small-button" data-hu="Frissítés">Refresh</button><p data-hu="Ha az app még nincs a telefonon, telepítsd. Ha már telepítve van, nyisd meg, és engedélyezd a kamerát és mikrofont.">If the app is missing from your phone, install it. If it is already installed, open it and allow camera and microphone access.</p><button id="welcomeApk" class="button secondary" data-hu="Android app telepítése">Install Android app</button><p id="welcomePhoneStatus" role="status"></p></div>
-<button id="welcomeBack" class="small-button" hidden data-hu="Vissza">Back</button> <button id="welcomeNext" class="button primary" hidden data-hu="Tovább">Next</button></dialog><dialog id="errorDialog" role="alertdialog" aria-labelledby="errorTitle" aria-describedby="errorMessage"><h2 id="errorTitle" data-hu="Még egy lépés szükséges">One more step needed</h2><p id="errorMessage"></p><button id="closeError" class="button primary" autofocus data-hu="Rendben">OK</button></dialog><script type="module" src="/app.js"></script></body></html>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/icon.svg" alt="" width="28" height="28">
+      <h1>DroidVideo</h1>
+      <span class="conn-pill" id="connectionBadge"><i aria-hidden="true"></i><span id="connectionText">Disconnected</span></span>
+    </div>
+    <div class="top-actions">
+      <button type="button" id="openSetup" class="btn ghost" data-hu="Telepítés / Útmutató">Setup / Help</button>
+      <button type="button" id="background" class="btn ghost" hidden data-hu="Háttérbe">Tray mode</button>
+      <button type="button" id="disconnectTop" class="btn ghost" hidden data-hu="Bontás">Disconnect</button>
+      <button type="button" id="language" class="btn ghost">EN / HU</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- START / CONNECT VIEW (shown automatically when no phone is connected) -->
+    <section id="setupView" class="setup-view">
+      <div class="detected-panel" aria-live="polite">
+        <div class="panel-head">
+          <h2 data-hu="Telefon csatlakoztatása">Connect your phone</h2>
+          <button type="button" id="refresh" class="btn subtle" data-hu="↻ Keresés">↻ Scan</button>
+        </div>
+        <div id="deviceCards" class="device-cards"></div>
+      </div>
+
+      <div class="steps-grid">
+        <article class="card">
+          <div class="step-tag" data-hu="1. LÉPÉS · TELEFON">STEP 1 · PHONE</div>
+          <h3 data-hu="Tedd fel a DroidVideo appot a telefonodra">Install DroidVideo on your phone</h3>
+          <div class="qr-row">
+            <div id="apkQr" class="qr-box"></div>
+            <div class="qr-info">
+              <p data-hu="Olvasd be a telefonod kamerájával az Android app letöltéséhez — vagy dugd be USB-n, és fent 1 kattintással feltelepítjük.">Scan with your phone camera to download the Android app — or plug in a USB cable to install it in one click above.</p>
+              <ol class="simple-steps">
+                <li data-hu="Nyisd meg a telefonon a DroidVideót.">Open DroidVideo on your phone.</li>
+                <li data-hu="A telefonos beállító végigvezet az engedélyeken és az USB-hibakeresésen (vagy Wi-Fi kódon).">Follow the phone’s interactive setup for permissions and USB debugging (or Wi-Fi code).</li>
+                <li data-hu="A telefon felül magától megjelenik — kattints a Csatlakozás gombra.">Your phone appears above automatically — click Connect.</li>
+              </ol>
+              <button type="button" id="openDownload" class="link-btn" data-hu="Letöltési oldal megnyitása böngészőben ↗">Open download page in browser ↗</button>
+            </div>
+          </div>
+
+          <details class="compact-details">
+            <summary data-hu="Kézi Wi-Fi csatlakozás vagy saját ADB">Manual Wi-Fi connection or custom ADB</summary>
+            <div class="details-body">
+              <div class="inline-form">
+                <div>
+                  <label for="manualIp" data-hu="Telefon Wi-Fi IP-címe">Phone Wi-Fi IP</label>
+                  <input id="manualIp" type="text" placeholder="192.168.1.42" inputmode="decimal">
+                </div>
+                <div>
+                  <label for="manualPin" data-hu="6 jegyű kód">6-digit code</label>
+                  <input id="manualPin" type="text" placeholder="482 915" inputmode="numeric" maxlength="7">
+                </div>
+                <button type="button" id="manualPinConnect" class="btn primary" data-hu="Csatlakozás">Connect</button>
+              </div>
+              <div class="inline-form single">
+                <div class="grow">
+                  <label for="pairing" data-hu="Vagy teljes párosítási link (droidvideo://…)">Or full pairing link (droidvideo://…)</label>
+                  <input id="pairing" type="password" autocomplete="off" placeholder="droidvideo://192.168…?key=…&amp;fp=…">
+                </div>
+                <button type="button" id="linkConnect" class="btn subtle" data-hu="Linkkel">Use link</button>
+              </div>
+              <div class="inline-form single">
+                <div class="grow">
+                  <label for="adbPath" data-hu="Saját adb.exe útvonala (opcionális)">Custom adb.exe path (optional)</label>
+                  <input id="adbPath" type="text" placeholder="C:\platform-tools\adb.exe">
+                </div>
+                <button type="button" id="saveAdb" class="btn subtle" data-hu="Mentés">Save</button>
+              </div>
+            </div>
+          </details>
+        </article>
+
+        <article class="card">
+          <div class="step-tag" data-hu="2. LÉPÉS · PC KIMENET">STEP 2 · PC OUTPUT</div>
+          <h3 data-hu="Hol szeretnéd használni a kamerát?">Where will you use your camera?</h3>
+          <p class="muted-text" data-hu="Egyszer kell telepíteni. Minden szükséges fájl benne van ebben a programban.">One-time setup. Everything needed is already bundled in this app.</p>
+
+          <div class="output-item">
+            <div>
+              <div class="output-title">
+                <strong>OBS Studio</strong>
+                <span class="badge" id="obsBadgeStart">—</span>
+              </div>
+              <p class="muted-text" data-hu="Kép + telefonos hang, legkisebb terheléssel (4K-hoz is ajánlott). OBS-ben: Források → + → DroidVideo Camera + Audio.">Video + phone audio with lowest overhead (best for 4K). In OBS: Sources → + → DroidVideo Camera + Audio.</p>
+            </div>
+            <button type="button" id="setupObsStart" class="btn subtle" data-hu="Telepítés">Install</button>
+          </div>
+
+          <div class="output-item">
+            <div>
+              <div class="output-title">
+                <strong data-hu="Windows virtuális kamera">Windows virtual camera</strong>
+                <span class="badge" id="camBadgeStart">—</span>
+              </div>
+              <p class="muted-text" data-hu="Discord, Zoom, Teams, Meet és más kameraappokhoz. Válaszd a „DroidVideo Camera” eszközt.">For Discord, Zoom, Teams, Meet and other camera apps. Select “DroidVideo Camera”.</p>
+            </div>
+            <button type="button" id="setupCamStart" class="btn subtle" data-hu="Telepítés">Install</button>
+          </div>
+
+          <p class="hint-box" data-hu="Tipp régi telefonhoz: csatlakozás után kapcsold be a „Takarékos” módot és kapcsold ki a telefonos előnézetet, így nem melegszik a telefon és 7–8 éves készüléken is simán fut.">Old phone tip: after connecting, pick Eco quality and turn off phone preview to stay cool and smooth even on older devices.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- LIVE STUDIO VIEW (shown automatically once connected) -->
+    <section id="studioView" class="studio-grid" hidden>
+      <div class="stage-col">
+        <div class="card stage-card">
+          <div class="viewfinder">
+            <canvas id="video" aria-label="Camera preview, click to focus"></canvas>
+            <div id="gridOverlay" class="grid-overlay" hidden aria-hidden="true"></div>
+            <div id="focusMarker" class="focus-marker" hidden aria-hidden="true"></div>
+            <div class="empty-overlay" id="empty">
+              <p id="previewHeadline" data-hu="Csatlakozva — kattints az Élőkép indítása gombra">Connected — click Start video</p>
+              <p id="previewHint" class="muted-text"></p>
+            </div>
+            <div class="vf-top-left">
+              <span class="live-pill" id="live" hidden><i aria-hidden="true"></i> LIVE</span>
+              <span class="vf-chip" id="modeTag">—</span>
+            </div>
+            <div class="vf-top-right">
+              <button type="button" id="gridToggle" class="vf-btn" aria-pressed="false" data-hu="Rács">Grid</button>
+              <button type="button" id="previewToggle" class="vf-btn" data-hu="Előnézet szünet">Pause preview</button>
+            </div>
+          </div>
+
+          <div class="telemetry-bar">
+            <span class="tele-item"><i class="dot" id="statusDot" aria-hidden="true"></i><span id="streamState">—</span></span>
+            <span class="tele-item mono" id="fps">—</span>
+            <span class="tele-item mono" id="bitrate">—</span>
+            <span class="tele-item mono" id="battery">—</span>
+            <div class="vu-wrap" aria-label="Microphone level">
+              <span class="vu-label" data-hu="Hang">Mic</span>
+              <div class="vu-track"><div class="vu-fill" id="vuFill"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="outputs-row">
+          <div class="card output-mini">
+            <div>
+              <div class="output-title">
+                <strong>OBS Studio</strong>
+                <span class="badge" id="obsBadgeLive">—</span>
+              </div>
+              <p class="muted-text" data-hu="Források → + → DroidVideo Camera + Audio (kép + hang)">Sources → + → DroidVideo Camera + Audio (video + audio)</p>
+            </div>
+            <button type="button" id="setupObsLive" class="btn subtle" data-hu="Telepítés">Setup</button>
+          </div>
+
+          <div class="card output-mini">
+            <div>
+              <div class="output-title">
+                <label for="virtualSwitch" class="switch-title" data-hu="Windows virtuális kamera">Windows virtual camera</label>
+              </div>
+              <p id="virtualStatus" class="muted-text"></p>
+            </div>
+            <input id="virtualSwitch" class="toggle" type="checkbox" switch>
+          </div>
+        </div>
+
+        <div id="wifiToolsCard" class="card wifi-tools" hidden>
+          <div class="panel-head">
+            <strong data-hu="Wi-Fi kapcsolat mérése">Wi-Fi link check</strong>
+            <div class="btn-row">
+              <button type="button" id="measure" class="btn subtle" data-hu="Sebességmérés">Measure</button>
+              <button type="button" id="recommend" class="btn subtle" data-hu="Ajánlott mód">Apply recommended</button>
+            </div>
+          </div>
+          <p id="networkResult" class="muted-text"></p>
+        </div>
+      </div>
+
+      <aside class="card inspector">
+        <button type="button" class="btn primary start-btn" id="start" data-hu="▶ Élőkép indítása">▶ Start video</button>
+
+        <div class="ctrl-group">
+          <h2 data-hu="Kamera">Camera</h2>
+          <label for="camera" data-hu="Objektív">Lens</label>
+          <select id="camera"></select>
+
+          <label for="mode" data-hu="Felbontás és FPS">Resolution &amp; FPS</label>
+          <select id="mode"></select>
+
+          <label for="quality" data-hu="Minőség / bitráta">Quality / Bitrate</label>
+          <select id="quality">
+            <option value="eco" data-hu="Takarékos (régi telefon / gyenge Wi-Fi)">Eco (old phone / weak Wi-Fi)</option>
+            <option value="balanced" selected data-hu="Normál (ajánlott)">Balanced (recommended)</option>
+            <option value="studio" data-hu="Stúdió (maximális élesség)">Studio (maximum sharpness)</option>
+          </select>
+
+          <label for="rotationOverride" data-hu="Elforgatás">Rotation</label>
+          <select id="rotationOverride">
+            <option value="-1" data-hu="Automatikus">Auto</option>
+            <option value="0">0°</option>
+            <option value="90">90°</option>
+            <option value="180">180°</option>
+            <option value="270">270°</option>
+          </select>
+
+          <div class="toggle-row">
+            <label for="mirror" data-hu="Kép tükrözése">Mirror image</label>
+            <input id="mirror" class="toggle" type="checkbox" switch>
+          </div>
+          <div class="toggle-row">
+            <label for="stabilization" data-hu="Képstabilizálás">Stabilization</label>
+            <input id="stabilization" class="toggle" type="checkbox" switch checked>
+          </div>
+          <div class="toggle-row">
+            <label for="phonePreview" data-hu="Telefonos előnézet (ki = hűvösebb)">Phone preview (off = cooler)</label>
+            <input id="phonePreview" class="toggle" type="checkbox" switch checked>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <h2 data-hu="Kép és fókusz">Picture &amp; Focus</h2>
+          <div class="range-head">
+            <label for="zoom">Zoom</label>
+            <output id="zoomValue">1.00×</output>
+          </div>
+          <input id="zoom" type="range" min="1" max="1" step="0.05" value="1">
+
+          <div class="range-head">
+            <label for="exposure" data-hu="Expozíció">Exposure</label>
+            <output id="exposureValue">0</output>
+          </div>
+          <input id="exposure" type="range" min="0" max="0" value="0">
+
+          <label for="whiteBalance" data-hu="Fehéregyensúly">White balance</label>
+          <select id="whiteBalance">
+            <option value="auto" data-hu="Automatikus">Auto</option>
+            <option value="daylight" data-hu="Nappali fény">Daylight</option>
+            <option value="cloudy" data-hu="Felhős">Cloudy</option>
+            <option value="incandescent" data-hu="Izzólámpa">Incandescent</option>
+            <option value="fluorescent" data-hu="Fénycső">Fluorescent</option>
+          </select>
+
+          <div class="toggle-row">
+            <span class="inline-label" data-hu="Fókusz (kattints a képre)">Focus (click preview)</span>
+            <button type="button" class="btn subtle small" id="autofocus">Auto</button>
+          </div>
+          <div class="toggle-row">
+            <label for="torch" data-hu="Vaku / lámpa">Torch</label>
+            <input id="torch" class="toggle" type="checkbox" switch>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="panel-head compact">
+            <h2 data-hu="Hang (Telefon mikrofonja)">Audio (Phone mic)</h2>
+            <button type="button" id="refreshAudio" class="link-btn" data-hu="Frissítés">Refresh</button>
+          </div>
+          <label for="audio" data-hu="Mikrofon">Microphone</label>
+          <select id="audio"></select>
+
+          <label for="audioMode" data-hu="Hang mód">Audio mode</label>
+          <select id="audioMode">
+            <option value="voice" data-hu="Beszéd (zajszűrés)">Voice (noise reduction)</option>
+            <option value="studio" data-hu="Stúdió (nyers hang)">Studio (raw audio)</option>
+          </select>
+
+          <label for="channels" data-hu="Csatornák">Channels</label>
+          <select id="channels">
+            <option value="1" data-hu="Monó · 48 kHz (128k)">Mono · 48 kHz (128k)</option>
+            <option value="2" data-hu="Sztereó · 48 kHz (192k)">Stereo · 48 kHz (192k)</option>
+          </select>
+          <p id="audioStatus" class="muted-text"></p>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span data-hu="DroidVideo 0.4.0 · A kép és hang helyben marad, felhő nélkül.">DroidVideo 0.4.0 · Video and audio stay local. No cloud.</span>
+    <button type="button" id="licenses" class="link-btn" data-hu="Licencek és forráskód">Licenses &amp; source</button>
+  </footer>
+
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Setup / Help modal (opened only when user clicks Setup / Help) -->
+  <dialog id="setupDialog" closedby="any" aria-labelledby="setupDialogTitle">
+    <div class="dialog-head">
+      <h1 id="setupDialogTitle" data-hu="Telepítés és kimenetek">Setup &amp; outputs</h1>
+      <form method="dialog"><button class="btn ghost small" aria-label="Close">×</button></form>
+    </div>
+    <div class="dialog-body">
+      <div class="output-item">
+        <div>
+          <strong>OBS Studio</strong>
+          <p id="setupObsStatus" class="muted-text"></p>
+        </div>
+        <button type="button" id="setupObsModal" class="btn primary" data-hu="OBS bővítmény telepítése">Install OBS plug-in</button>
+      </div>
+      <div class="output-item">
+        <div>
+          <strong data-hu="Windows virtuális kamera">Windows virtual camera</strong>
+          <p id="setupCamStatus" class="muted-text"></p>
+        </div>
+        <button type="button" id="setupCamModal" class="btn subtle" data-hu="Kamera telepítése">Install camera</button>
+      </div>
+      <div class="qr-row compact">
+        <div id="apkQrModal" class="qr-box small"></div>
+        <div class="qr-info">
+          <strong data-hu="Android alkalmazás letöltése">Download Android app</strong>
+          <p class="muted-text" data-hu="Olvasd be a telefonoddal, vagy dugd be USB-n a telepítéshez.">Scan with your phone, or plug in via USB to install directly.</p>
+          <button type="button" id="openDownloadModal" class="link-btn" data-hu="Letöltési oldal megnyitása ↗">Open download page ↗</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="errorDialog" role="alertdialog" closedby="any" aria-labelledby="errorTitle" aria-describedby="errorMessage">
+    <h1 id="errorTitle" data-hu="Még egy lépés szükséges">Action needed</h1>
+    <p id="errorMessage"></p>
+    <form method="dialog"><button id="closeError" class="btn primary" autofocus data-hu="Rendben">OK</button></form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

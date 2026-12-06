@@ -1,5 +1,12 @@
-# Ellenőrzési állapot – 0.3.4 előzetes
+# Ellenőrzési állapot – 0.4.0
 
-A részletes eredmények az [angol tesztjelentésben](TESTING.md) találhatók. Az új OBS-forrás külön folyamatokban dekódolt képet és hangot kap. Az elkülönített OBS-tesztben két forrás 1080p és 4K képet kapott, a telefonos hang eljutott az OBS hangkezeléséhez, és a leállítás is sikerült. A monó/sztereó hangváltást és az előtérben megjelenő telepítési hibaablakot is ellenőriztük.
+A részletes angol tesztjelentés a [TESTING.md](TESTING.md) fájlban olvasható.
 
-A VB-CABLE tényleges drivertelepítése, a DroidVideo Microphone más alkalmazásban történő használata és a valódi telefonnal végzett tartós 4K-adás még felhasználói tesztet igényel. Frissítés után telepítsd újra az OBS-bővítményt az új EXE-ből.
+## Lefuttatott ellenőrzések
+
+- **29 asztali egységteszt** (`npm --prefix desktop test`): minden teszt sikeres (ADB, szerver, QR-kód + Reed-Solomon ellenőrzés, 6 jegyű Wi-Fi PIN-párosítás, MPEG-TS, csomag-összeillesztés, hang- és kamerakezelés).
+- **Natív videó + H.264 D3D11/szoftver dekódolás** (`verify-native.py`, `verify-h264.py`): 1080p60 és 4K30 hardveres és szoftveres dekódolás, DirectShow kamera és minden forgatási teszt sikeres.
+- **Natív hang és elkülönített OBS libobs teszt** (`verify-audio.py`, `verify-obs.py`): monó/sztereó 48 kHz AAC dekódolás, két egyidejű aktív OBS-forrás 1080p és 4K képpel + telefonos PCM hanggal, tiszta leállítással.
+- **Android fordítás és lint (`minSdk 24`, Android 7.0+):** `assembleDebug` és `lintDebug` hiba nélkül lefutott (`versionCode 8`, `versionName 0.4.0`).
+
+Valódi régi Android 7–11 készülékeken végzett tartós 4K/1080p teszt és tiszta Windows gépen futtatott rendszergazdai telepítés továbbra is felhasználói próbát igényel.

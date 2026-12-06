@@ -47,7 +47,7 @@ class VirtualCamera {
     if(reset)this.inFlight=0;
     const payload=flags===1?Buffer.concat([this.config,data]):data;
     const header=Buffer.allocUnsafe(32);
-    [0x43485644,w,h,fps,rotation,(flags===1?1:0)|(reset?256:0),payload.length,0].forEach((n,i)=>header.writeUInt32LE(n,i*4));
+    [0x43485644,w,h,fps,rotation,(flags===1?1:0)|(reset?256:0)|(status?.mirror?512:0),payload.length,0].forEach((n,i)=>header.writeUInt32LE(n,i*4));
     this.inFlight++;
     child.stdin.write(Buffer.concat([header,payload]),error=>{if(error&&this.process===child){this.error=error.message;this.stop();}});
   }

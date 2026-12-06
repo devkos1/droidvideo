@@ -1,15 +1,121 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DroidVideo — Free Android Webcam for Windows & OBS</title>
-<meta name="description" content="Turn your Android phone into a Windows webcam over USB or Wi-Fi. Free, open source, no watermark. OBS plug-in, microphone audio and virtual camera included.">
-<meta name="robots" content="index,follow"><link rel="canonical" href="https://devkos1.github.io/droidvideo/">
-<meta property="og:type" content="website"><meta property="og:title" content="DroidVideo — Your Android phone. Your webcam."><meta property="og:description" content="Free and open-source Android webcam for Windows and OBS. USB, Wi-Fi, audio and no watermark."><meta property="og:url" content="https://devkos1.github.io/droidvideo/">
-<meta name="theme-color" content="#101b1d"><link rel="icon" href="icon.svg" type="image/svg+xml">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"DroidVideo","url":"https://devkos1.github.io/droidvideo/","operatingSystem":"Android 9+, Windows 10/11 (64-bit)","applicationCategory":"MultimediaApplication","description":"Free, open-source Android webcam for Windows and OBS Studio over USB or Wi-Fi, with microphone audio and a Windows virtual camera.","author":{"@type":"Person","name":"devkos1","url":"https://github.com/devkos1"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-<style>*{box-sizing:border-box}body{margin:0;background:#101b1d;color:#e9f5ef;font:18px/1.65 system-ui,sans-serif}main{max-width:1020px;margin:auto;padding:36px 24px 70px}nav{display:flex;align-items:center;gap:16px}nav img{width:54px;height:54px}nav a{margin-left:auto}a{color:#9ae7c4;text-underline-offset:4px}header{padding:65px 0 45px;max-width:850px}.eyebrow{color:#9ae7c4;font-size:14px;letter-spacing:.12em;text-transform:uppercase}h1{font-size:clamp(38px,7vw,72px);line-height:1.08;letter-spacing:-.04em;margin:18px 0 26px}h2{line-height:1.25}p{color:#c1d3cd}.actions{display:flex;flex-wrap:wrap;gap:16px;margin:30px 0}.button{padding:12px 22px;border-radius:12px;background:#9ae7c4;color:#101b1d;text-decoration:none;font-weight:700}.secondary{background:#213638;color:#e9f5ef}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.card{border:1px solid #34504c;border-radius:18px;padding:22px;background:#18282a}.card h2{font-size:21px}.card p{font-size:16px}section{margin:44px 0}li{margin:12px 0}footer{border-top:1px solid #34504c;padding-top:24px;font-size:15px}@media(max-width:700px){.cards{grid-template-columns:1fr}header{padding-top:35px}}</style></head>
-<body><main><nav aria-label="Main"><img src="icon.svg" alt="DroidVideo camera icon"><strong>DroidVideo</strong><a href="https://github.com/devkos1/droidvideo">GitHub ↗</a></nav>
-<header><span class="eyebrow">Android + Windows · By devkos1</span><h1>Your phone.<br>Your next webcam.</h1><p>Turn your Android camera into a live webcam for Windows and OBS Studio. Connect by USB or Wi-Fi, bring your microphone along, and stream without a watermark.</p><div class="actions"><a class="button" href="https://github.com/devkos1/droidvideo/releases/tag/v0.3.4">Download free</a><a class="button secondary" href="https://github.com/devkos1/droidvideo#readme">Easy setup guide</a></div><p>Open source. No subscription. One Android APK and one Windows EXE.</p></header>
-<div class="cards"><article class="card"><h2>USB or Wi-Fi</h2><p>Use a USB data cable, or pair on the same Wi-Fi. A connection check recommends a video quality setting.</p></article><article class="card"><h2>Picture and sound</h2><p>The included OBS plug-in brings in video and phone audio. Choose a phone microphone or a PC microphone.</p></article><article class="card"><h2>Control your camera</h2><p>Switch lenses, adjust zoom and focus, and see a live preview. Choose 4K30 or 1080p60 when your phone supports it.</p></article></div>
-<section><h2>From phone to stream in a few steps</h2><ol><li>Download the APK to your Android phone and the EXE to your Windows PC.</li><li>Open both apps. Connect with a USB data cable and enable USB debugging, or use Wi-Fi pairing.</li><li>Click <strong>Connect</strong>, then <strong>Start video</strong>.</li><li>For OBS, close OBS and install the included plug-in from <strong>Setup</strong>. Reopen OBS and add <strong>DroidVideo Camera + Audio</strong>.</li></ol><p>For other compatible camera apps, click <strong>Enable</strong> under Windows virtual camera and select <strong>DroidVideo Camera</strong>. The virtual camera carries video; phone audio is available through the OBS plug-in.</p></section>
-<section><h2>Keep only your OBS preview</h2><p>The Windows app guides you through setup at launch. Once connected, choose Run in background to keep streaming from the system tray with the desktop preview decoder stopped. Double-click the tray icon to return.</p></section><section><h2>What do I need?</h2><p>Android 9 or newer and 64-bit Windows 10/11. OBS integration requires 64-bit OBS Studio 32.x. ADB, the OBS plug-in and the virtual camera are bundled in the Windows download.</p><p>DroidVideo is a preview release. Resolution, frame rate and available camera controls depend on your hardware. Windows builds are currently unsigned; Android builds use a development signature. See the <a href="https://github.com/devkos1/droidvideo/blob/main/docs/TESTING.md">test results and known limits</a>.</p></section>
-<footer>Made by <a href="https://github.com/devkos1">devkos1</a> · <a href="https://github.com/devkos1/droidvideo">Source code</a> · <a href="https://github.com/devkos1/droidvideo/issues">Report an issue</a> · <a href="https://github.com/devkos1/droidvideo/blob/main/docs/SETUP.hu.md" lang="hu">Magyar útmutató</a></footer></main></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DroidVideo — Free Open-Source Android Webcam &amp; Mic for Windows &amp; OBS</title>
+  <meta name="description" content="Free, open-source DroidCam, Iriun, iVCam and Camo alternative. Turn any Android 7.0+ phone into a 4K30/1080p60 Windows webcam and microphone over USB or Wi-Fi. No watermark, no ads.">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://devkos1.github.io/droidvideo/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="DroidVideo — Free Open-Source Android Webcam for Windows &amp; OBS">
+  <meta property="og:description" content="Turn any Android 7.0+ phone into a 4K30 or 1080p60 Windows webcam and microphone over USB or Wi-Fi. Free alternative to DroidCam, Iriun, iVCam and Camo. No watermark.">
+  <meta property="og:url" content="https://devkos1.github.io/droidvideo/">
+  <meta property="og:image" content="https://devkos1.github.io/droidvideo/screenshots/studio.png">
+  <meta name="theme-color" content="#111316">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "DroidVideo",
+    "url": "https://devkos1.github.io/droidvideo/",
+    "downloadUrl": "https://github.com/devkos1/droidvideo/releases/latest",
+    "softwareVersion": "0.4.0",
+    "operatingSystem": "Android 7.0+, Windows 10/11 (64-bit)",
+    "applicationCategory": "MultimediaApplication",
+    "description": "Free, open-source Android webcam and microphone for Windows and OBS Studio over USB or Wi-Fi. Alternative to DroidCam, Iriun, iVCam and Camo with 4K30/1080p60 video, camera controls, and no watermark.",
+    "author": { "@type": "Person", "name": "devkos1", "url": "https://github.com/devkos1" },
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+  <style>
+    html { box-sizing: border-box; }
+    body, main, nav, header, section, article, footer, div, a, img, h1, h2, p, ol, ul, li { box-sizing: border-box; }
+    body { margin: 0; background: #111316; color: #f1f3f5; font: 16px/1.6 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+    main { max-width: 980px; margin: 0 auto; padding: 28px 22px 64px; }
+    nav { display: flex; align-items: center; gap: 12px; }
+    nav img { width: 34px; height: 34px; }
+    nav a { margin-left: auto; }
+    a { color: #86efac; text-underline-offset: 3px; }
+    header { padding: 48px 0 32px; max-width: 780px; }
+    .tag { color: #22c55e; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; }
+    h1 { font-size: clamp(32px, 5.5vw, 54px); line-height: 1.1; letter-spacing: -0.03em; margin: 12px 0 18px; }
+    h2 { font-size: 22px; line-height: 1.25; margin: 0 0 12px; }
+    p { color: #a1a9b4; margin: 0 0 14px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 14px; }
+    .button { display: inline-block; padding: 11px 20px; border-radius: 8px; background: #22c55e; color: #071f10; text-decoration: none; font-weight: 650; }
+    .secondary { background: #1d2027; color: #f1f3f5; border: 1px solid #2e333e; }
+    .shot { width: 100%; height: auto; border-radius: 10px; border: 1px solid #2b2f38; display: block; margin: 24px 0 36px; }
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .card { border: 1px solid #2b2f38; border-radius: 10px; padding: 18px; background: #181a1f; }
+    .card h2 { font-size: 17px; }
+    .card p { font-size: 14.5px; margin: 0; }
+    section { margin: 40px 0; }
+    ol { padding-left: 20px; color: #d1d5db; }
+    li { margin: 8px 0; }
+    footer { border-top: 1px solid #2b2f38; padding-top: 20px; font-size: 14px; color: #969ea9; }
+    @media (max-width: 720px) { .cards { grid-template-columns: 1fr; } header { padding-top: 28px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <nav aria-label="Main">
+      <img src="icon.svg" alt="DroidVideo icon">
+      <strong>DroidVideo</strong>
+      <a href="https://github.com/devkos1/droidvideo">GitHub ↗</a>
+    </nav>
+
+    <header>
+      <span class="tag">Android 7.0+ · Windows 10/11 (64-bit) · Open source</span>
+      <h1>Turn any Android phone into a Windows webcam and mic.</h1>
+      <p>Free, open-source alternative to DroidCam, Iriun, iVCam and Camo. Stream up to 4K30 or 1080p60 video with 48 kHz microphone audio over USB or Wi-Fi — no watermark, no ads, no account.</p>
+      <div class="actions">
+        <a class="button" href="https://github.com/devkos1/droidvideo/releases/latest">Download v0.4.0 (free)</a>
+        <a class="button secondary" href="https://github.com/devkos1/droidvideo#readme">Read setup guide</a>
+      </div>
+      <p>One Windows EXE and one Android APK. Works on old spare phones too.</p>
+    </header>
+
+    <img class="shot" src="screenshots/studio.png" width="1280" height="820" alt="DroidVideo Windows app streaming 1080p60 video with live camera controls, audio meter, OBS Studio and virtual camera outputs">
+
+    <div class="cards">
+      <article class="card">
+        <h2>Old &amp; new Android phones</h2>
+        <p>Runs on Android 7.0 and newer via Camera2. Includes Eco mode and a phone-preview toggle so spare phones stay cool on long calls or streams.</p>
+      </article>
+      <article class="card">
+        <h2>Video + microphone audio</h2>
+        <p>Hardware H.264 High Profile video plus 48 kHz AAC-LC phone audio (Voice noise reduction or raw Studio mode) with a native OBS Studio plugin and a DirectShow virtual camera.</p>
+      </article>
+      <article class="card">
+        <h2>Interactive setup</h2>
+        <p>Scan the QR code in the Windows app or install over USB in one click. The phone app walks you through permissions, USB debugging, or a 6-digit Wi-Fi pairing code.</p>
+      </article>
+    </div>
+
+    <section>
+      <h2>Up and running in four steps</h2>
+      <ol>
+        <li>Open <strong>DroidVideo-0.4.0-Windows.exe</strong> on your PC.</li>
+        <li>Install the Android app by scanning the QR code on screen, or plug in a USB cable and click <strong>Install phone app</strong>.</li>
+        <li>Follow the interactive setup checklist on the phone (permissions + USB debugging or Wi-Fi).</li>
+        <li>Click <strong>Connect &amp; Start</strong> on Windows. Install the bundled OBS plugin for <strong>DroidVideo Camera + Audio</strong>, or toggle <strong>Windows virtual camera</strong> for Zoom, Discord, Teams and browsers.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>Requirements &amp; privacy</h2>
+      <p>Requires Android 7.0+ and 64-bit Windows 10 or 11. OBS integration targets 64-bit OBS Studio 32.x. All video and audio stays on your USB cable or local Wi-Fi network — there are no cloud servers, accounts or telemetry.</p>
+      <p>Windows builds are currently unsigned; Android uses a development signature. See <a href="https://github.com/devkos1/droidvideo/blob/main/docs/TESTING.md">test results and known limits</a>.</p>
+    </section>
+
+    <footer>
+      Made by <a href="https://github.com/devkos1">devkos1</a> ·
+      <a href="https://github.com/devkos1/droidvideo">Source code</a> ·
+      <a href="https://github.com/devkos1/droidvideo/issues">Report an issue</a> ·
+      <a href="https://github.com/devkos1/droidvideo/blob/main/docs/SETUP.hu.md" lang="hu">Magyar útmutató</a>
+    </footer>
+  </main>
+</body>
+</html>

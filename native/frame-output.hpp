@@ -28,6 +28,16 @@ static void rotatePlane(const uint8_t *src,uint8_t *dst,int w,int h,int angle,si
     else if(angle==180)rotate<Pixel,180>(src,dst,w,h,srcStride);
     else rotate<Pixel,270>(src,dst,w,h,srcStride);
 }
+template<typename Pixel>
+static void mirrorRowsInPlace(uint8_t *buf,int w,int h){
+    auto p=reinterpret_cast<Pixel*>(buf);
+    for(int y=0;y<h;++y)std::reverse(p+size_t(y)*w,p+size_t(y)*w+w);
+}
+template<typename Pixel>
+static void mirrorRowsCopy(const uint8_t *input,uint8_t *output,int w,int h,size_t srcStride){
+    auto src=reinterpret_cast<const Pixel*>(input);auto dst=reinterpret_cast<Pixel*>(output);
+    for(int y=0;y<h;++y)std::reverse_copy(src+size_t(y)*srcStride,src+size_t(y)*srcStride+w,dst+size_t(y)*w);
+}
 static void interleave(const uint8_t *u,const uint8_t *v,uint8_t *uv,size_t count){
     size_t i=0;for(;i+16<=count;i+=16){
         auto a=_mm_loadu_si128(reinterpret_cast<const __m128i*>(u+i));
@@ -46,12 +56,26 @@ class FrameOutput {
 public:
     FrameOutput(){QueryPerformanceFrequency(&frequency);}
     ~FrameOutput(){if(queue)video_queue_close(queue);}
-    bool write(uint8_t *y,uint8_t *uv,uint32_t w,uint32_t h,uint32_t fps,uint32_t angle,uint32_t stride=0){
+    bool write(uint8_t *y,uint8_t *uv,uint32_t w,uint32_t h,uint32_t fps,uint32_t angle,uint32_t stride=0,bool mirror=false){
         if(!stride)stride=w;
         const size_t ySize=size_t(w)*h;
         const uint32_t outW=angle%180?h:w,outH=angle%180?w:h;
         uint32_t outStride=stride;
-        if(angle){rotated.resize(ySize*3/2);rotatePlane<uint8_t>(y,rotated.data(),w,h,angle,stride);rotatePlane<uint16_t>(uv,rotated.data()+ySize,w/2,h/2,angle,stride/2);y=rotated.data();uv=y+ySize;outStride=outW;}
+        if(angle){
+            rotated.resize(ySize*3/2);
+            rotatePlane<uint8_t>(y,rotated.data(),w,h,angle,stride);
+            rotatePlane<uint16_t>(uv,rotated.data()+ySize,w/2,h/2,angle,stride/2);
+            if(mirror){
+                mirrorRowsInPlace<uint8_t>(rotated.data(),outW,outH);
+                mirrorRowsInPlace<uint16_t>(rotated.data()+ySize,outW/2,outH/2);
+            }
+            y=rotated.data();uv=y+ySize;outStride=outW;
+        }else if(mirror){
+            rotated.resize(ySize*3/2);
+            mirrorRowsCopy<uint8_t>(y,rotated.data(),w,h,stride);
+            mirrorRowsCopy<uint16_t>(uv,rotated.data()+ySize,w/2,h/2,stride/2);
+            y=rotated.data();uv=y+ySize;outStride=outW;
+        }
         if(queue&&(ow!=outW||oh!=outH||rate!=fps)){video_queue_close(queue);queue=nullptr;}
         if(!queue){queue=video_queue_create(outW,outH,10000000ULL/fps);ow=outW;oh=outH;rate=fps;}
         if(!queue)return false;

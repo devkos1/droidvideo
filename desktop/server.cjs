@@ -11,7 +11,7 @@ const { PacketParser } = require('./lib/protocol.cjs');
 const { MpegTsMuxer } = require('./lib/mpegts.cjs');
 const dgram=require('node:dgram');
 const {AudioOutput}=require('./lib/audio-output.cjs');
-const { parsePairing,pinnedSocket,wifiRequest,measureWifi } = require('./lib/wifi.cjs');
+const { parsePairing,pinnedSocket,pairWithPin,WifiDiscovery,wifiRequest,measureWifi } = require('./lib/wifi.cjs');
 
 function phoneRequest(port, endpoint, body = {}) {
   return new Promise((resolve, reject) => {
@@ -31,6 +31,8 @@ function phoneRequest(port, endpoint, body = {}) {
 async function startServer(options = {}) {
   const adb = options.adb || new Adb(options.adbPath);
   const usbRpc = options.phoneRequest || phoneRequest;
+  const apkFile = options.apkPath || path.resolve(__dirname, '../android/app/build/outputs/apk/debug/app-debug.apk');
+  const discovery = new WifiDiscovery(options.discoveryPort ?? (options.port === 0 ? -1 : 27191));
   let cameraRequested=false,lastObs=0,decoderStarting=false,retryDecoderAt=0;
   const heartbeat=dgram.createSocket('udp4');
   let outputMonitor;
@@ -163,7 +165,7 @@ async function startServer(options = {}) {
     let url;
     try { url = new URL(req.url, base); } catch { return json(400, { error: 'Invalid URL' }); }
     if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
-      return json(200, { token, obsSource:'DroidVideo Camera + Audio', version: '0.3.4' });
+      return json(200, { token, obsSource:'DroidVideo Camera + Audio', version: '0.4.0', apkDownloadUrl: 'https://github.com/devkos1/droidvideo/releases/latest', hasBundledApk: fs.existsSync(apkFile) });
     }
     if (url.pathname.startsWith('/api/')) {
       if (req.method !== 'POST' || req.headers['x-droidvideo-token'] !== token || (req.headers.origin && req.headers.origin !== base)) return json(403, { error: 'Invalid session' });
@@ -176,20 +178,30 @@ async function startServer(options = {}) {
       try {
         let value;
         switch (route) {
-          case '/devices': value = { devices: await adb.devices() }; break;
+          case '/devices': {
+            let devices = [];
+            try { devices = adb.devicesWithStatus ? await adb.devicesWithStatus() : await adb.devices(); }
+            catch (e) { if (!discovery.list().length) throw e; }
+            value = { devices, wifiDevices: discovery.list() };
+            break;
+          }
           case '/adb':
             if (connected) throw new Error('Disconnect before changing the ADB path.');
             if (typeof body.path !== 'string' || !path.isAbsolute(body.path) || path.basename(body.path).toLowerCase() !== 'adb.exe' || !fs.existsSync(body.path)) throw new Error('Enter the full path to an existing adb.exe file.');
-            adb.customPath = body.path; value = { devices: await adb.devices() }; break;
+            adb.customPath = body.path; value = { devices: adb.devicesWithStatus ? await adb.devicesWithStatus() : await adb.devices(), wifiDevices: discovery.list() }; break;
           case '/install':
-            value = { result: await adb.install(body.serial, options.apkPath || path.resolve(__dirname, '../android/app/build/outputs/apk/debug/app-debug.apk')) }; break;
+            value = { result: await adb.install(body.serial, apkFile) }; break;
           case '/connect': {
             if (connecting) throw new Error('Connection is already in progress.');
             connecting = true;
             try {
               await disconnect(); streamError = '';
               transport=body.transport==='wifi'?'wifi':'usb';
-              if(transport==='wifi') { pair=parsePairing(body.pairingUrl);controlPort=27188;videoPort=27189; }
+              if(transport==='wifi') {
+                if (body.pin && body.host) pair = await (options.pairWithPin || pairWithPin)(body.host, body.pin, body.fingerprint || null);
+                else pair = parsePairing(body.pairingUrl);
+                controlPort=27188;videoPort=27189;
+              }
               else { const ports = await adb.forward(body.serial); controlPort = ports[0]; videoPort = ports[1]; }
               let cameras;
               for (let i = 0; i < 6; i++) {
@@ -198,10 +210,19 @@ async function startServer(options = {}) {
               }
               serial = pair ? pair.host : body.serial; connected = true; missed = 0;cameraCatalog=cameras.cameras;
               connectVideo(); await refreshStatus();
+              if (body.autoStart && lastStatus?.phase !== 'streaming' && lastStatus?.phase !== 'starting') {
+                const cam = cameraCatalog.find(c => Array.isArray(c.modes) && c.modes.length);
+                if (cam) {
+                  const pref = ['1920x1080@60', '1920x1080@30', '1280x720@60', '1280x720@30'];
+                  const best = pref.find(id => cam.modes.some(m => m.id === id)) || cam.modes[0].id;
+                  await rpc(controlPort, '/start', { cameraId: cam.id, mode: best }).catch(() => {});
+                  await refreshStatus();
+                }
+              }
               // Self-scheduling avoids overlapping requests during cable removal.
               const tick = async () => { await refreshStatus(); if (connected && !closing) monitor = setTimeout(tick, 1000); };
               monitor = setTimeout(tick, 1000);
-              value = { ...cameras, connected: true, serial,transport };
+              value = { ...cameras, connected: true, serial,transport, status: lastStatus };
             } catch (e) { await disconnect(); throw e; }
             finally { connecting = false; }
             break;
@@ -230,6 +251,9 @@ async function startServer(options = {}) {
           case '/licenses':
             if(!options.openLicenses)throw new Error('See the source repository for licenses.');
             {const error=await options.openLicenses();if(error)throw new Error(error);value={opened:true};}break;
+          case '/open-download':
+            if(!options.openDownload)throw new Error('Open https://github.com/devkos1/droidvideo/releases/latest in your browser.');
+            await options.openDownload();value={opened:true};break;
           case '/network':
             if(!connected)throw new Error('Connect the phone first.');
             value=await rpc(controlPort,'/network');break;
@@ -262,7 +286,7 @@ async function startServer(options = {}) {
       return;
     }
     if (req.method !== 'GET') return json(405, { error: 'Method not allowed' });
-    const files = { '/': 'index.html', '/style.css': 'style.css', '/app.js': 'app.js', '/player.js': 'player.js', '/icon.svg':'icon.svg', '/icon.ico':'icon.ico', '/i18n.js':'i18n.js', '/virtual-camera.js':'virtual-camera.js' };
+    const files = { '/': 'index.html', '/style.css': 'style.css', '/app.js': 'app.js', '/player.js': 'player.js', '/qr.js': 'qr.js', '/icon.svg':'icon.svg', '/icon.ico':'icon.ico', '/i18n.js':'i18n.js', '/virtual-camera.js':'virtual-camera.js' };
     const filename = files[url.pathname];
     if (!filename) return json(404, { error: 'Not found' });
     const type = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg':'image/svg+xml', '.ico':'image/x-icon' }[path.extname(filename)];
@@ -299,7 +323,7 @@ async function startServer(options = {}) {
   return {
     url: `http://127.0.0.1:${server.address().port}`, pipePath,setPreview,obsHeartbeatPort:heartbeat.address().port,
     async close() {
-      closing = true;clearInterval(outputMonitor);heartbeat.close(); await disconnect();
+      closing = true;clearInterval(outputMonitor);heartbeat.close();discovery.close(); await disconnect();
       for (const client of ws.clients) client.terminate();
       for(const client of frameWs.clients)client.terminate();frameWs.close();
       ws.close(); server.closeAllConnections();
