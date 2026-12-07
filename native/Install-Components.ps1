@@ -9,16 +9,44 @@ if($Component -eq 'Microphone'){
 }elseif($Component -eq 'OBS'){
     if(Get-Process obs64 -ErrorAction SilentlyContinue){throw 'Close OBS Studio first.'}
     $ObsRoot=[IO.Path]::GetFullPath($ObsRoot)
-    if(!(Test-Path -LiteralPath "$ObsRoot\bin\64bit\obs64.exe")){throw 'OBS Studio was not found. Use -ObsRoot with the installed OBS folder.'}
-    $dll=Join-Path $ObsRoot 'obs-plugins\64bit\droidvideo-obs.dll'
-    $data=Join-Path $ObsRoot 'data\obs-plugins\droidvideo-obs'
+    $obsExe=Join-Path $ObsRoot 'bin\64bit\obs64.exe'
+    if(!(Test-Path -LiteralPath $obsExe)){throw 'OBS Studio was not found. Use -ObsRoot with the installed OBS folder.'}
+    $obsMajor=33
+    try {
+        $ver=(Get-Item -LiteralPath $obsExe).VersionInfo.FileMajorPart
+        if($ver -gt 0){$obsMajor=$ver}
+    } catch {}
+    $pluginDir=Join-Path $env:ProgramData 'obs-studio\plugins\droidvideo-obs'
+    $modernDll=Join-Path $pluginDir 'droidvideo-obs.dll'
+    $legacyProgramDataDll=Join-Path $pluginDir 'bin\64bit\droidvideo-obs.dll'
+    $legacyProgramFilesDll=Join-Path $ObsRoot 'obs-plugins\64bit\droidvideo-obs.dll'
+    $legacyProgramFilesData=Join-Path $ObsRoot 'data\obs-plugins\droidvideo-obs'
+    $data=Join-Path $pluginDir 'data'
+    $targetDll=if($obsMajor -ge 33){$modernDll}else{$legacyProgramDataDll}
+
+    # Always remove legacy Program Files plugin copies so OBS 33+ never flags a legacy plugin location.
+    if(Test-Path -LiteralPath $legacyProgramFilesDll){Remove-Item -LiteralPath $legacyProgramFilesDll -Force}
+    foreach($file in @('en-US.ini','hu-HU.ini')){
+        $oldLocale=Join-Path $legacyProgramFilesData "locale\$file"
+        if(Test-Path -LiteralPath $oldLocale){Remove-Item -LiteralPath $oldLocale -Force}
+    }
+
     if($Uninstall){
-        if(Test-Path -LiteralPath $dll){Remove-Item -LiteralPath $dll}
-        # Remove only the files installed by DroidVideo; preserve other content.
-        foreach($file in @('en-US.ini','hu-HU.ini')){ $target=Join-Path $data "locale\$file";if(Test-Path -LiteralPath $target){Remove-Item -LiteralPath $target} }
+        foreach($p in @($modernDll,$legacyProgramDataDll)){if(Test-Path -LiteralPath $p){Remove-Item -LiteralPath $p -Force}}
+        foreach($file in @('en-US.ini','hu-HU.ini')){
+            $target=Join-Path $data "locale\$file"
+            if(Test-Path -LiteralPath $target){Remove-Item -LiteralPath $target -Force}
+        }
     }else{
-        New-Item -ItemType Directory -Force "$data\locale" | Out-Null
-        Copy-Item -LiteralPath "$PSScriptRoot\droidvideo-obs.dll" -Destination $dll -Force
+        # Remove the mismatched ProgramData layout (e.g. bin\64bit on OBS 33+) before installing.
+        $otherDll=if($obsMajor -ge 33){$legacyProgramDataDll}else{$modernDll}
+        if(Test-Path -LiteralPath $otherDll){Remove-Item -LiteralPath $otherDll -Force}
+        if($obsMajor -ge 33){
+            $oldBin=Join-Path $pluginDir 'bin'
+            if(Test-Path -LiteralPath $oldBin){try{Remove-Item -LiteralPath $oldBin -Recurse -Force}catch{}}
+        }
+        New-Item -ItemType Directory -Force (Split-Path $targetDll -Parent),"$data\locale" | Out-Null
+        Copy-Item -LiteralPath "$PSScriptRoot\droidvideo-obs.dll" -Destination $targetDll -Force
         Copy-Item -Path "$PSScriptRoot\data\locale\*.ini" -Destination "$data\locale" -Force
     }
 }else{

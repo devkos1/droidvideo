@@ -25,6 +25,8 @@ final class CameraEngine implements AutoCloseable {
     final Handler handler;
     private final Context activity;
     private volatile TextureView preview;
+    private final android.view.OrientationEventListener orientationListener;
+    private volatile int physicalDisplayRotation = -1;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<CameraCaptureSession, android.graphics.SurfaceTexture> retiredTextures = new HashMap<>();
     private final List<android.graphics.SurfaceTexture> pendingTextures = new ArrayList<>();
@@ -67,6 +69,27 @@ final class CameraEngine implements AutoCloseable {
         thread.start();
         handler = new Handler(thread.getLooper());
         video = new VideoServer(() -> handler.post(this::keyFrame));
+        orientationListener = new android.view.OrientationEventListener(activity) {
+            public void onOrientationChanged(int deg) {
+                if (deg == ORIENTATION_UNKNOWN) return;
+                int snapped = -1;
+                if (deg >= 335 || deg <= 25) snapped = 0;
+                else if (deg >= 65 && deg <= 115) snapped = 90;
+                else if (deg >= 155 && deg <= 205) snapped = 180;
+                else if (deg >= 245 && deg <= 295) snapped = 270;
+                if (snapped < 0) return;
+                int displayEquiv = (360 - snapped) % 360;
+                if (displayEquiv != physicalDisplayRotation) {
+                    physicalDisplayRotation = displayEquiv;
+                    handler.post(() -> {
+                        if (characteristics != null && rotationOverride == -1) {
+                            int next = computeRotation();
+                            if (rotation != next) rotation = next;
+                        }
+                    });
+                }
+            }
+        };
     }
 
     void setWifiVideo(VideoServer server) {
@@ -95,11 +118,19 @@ final class CameraEngine implements AutoCloseable {
         });
     }
 
+    void refreshPreviewTransform() {
+        handler.post(this::updatePreviewTransform);
+    }
+
     void attachPreview(TextureView view) {
         handler.post(() -> {
             preview = view;
             if (camera != null && phonePreviewEnabled) {
-                try { createSession(generation, true); } catch (Exception e) { fail(e.getMessage()); }
+                if (previewSurface == null && view != null && view.isAvailable()) {
+                    try { createSession(generation, true); } catch (Exception e) { fail(e.getMessage()); }
+                } else {
+                    updatePreviewTransform();
+                }
             }
         });
     }
@@ -108,11 +139,11 @@ final class CameraEngine implements AutoCloseable {
         handler.post(() -> {
             preview = null;
             if (texture != null) {
-                if (session != null) retiredTextures.put(session, texture);
-                else if (camera != null) pendingTextures.add(texture);
+                if (session != null && previewSurface != null) retiredTextures.put(session, texture);
+                else if (camera != null && previewSurface != null) pendingTextures.add(texture);
                 else texture.release();
             }
-            if (camera != null) {
+            if (camera != null && previewSurface != null) {
                 try { createSession(generation, false); } catch (Exception e) { fail(e.getMessage()); }
             }
         });
@@ -137,7 +168,8 @@ final class CameraEngine implements AutoCloseable {
             return rotationOverride;
         }
         if (characteristics == null) return 0;
-        int display = displayRotation();
+        // Follow physical gravity orientation even when Android system Auto-Rotate is turned off.
+        int display = physicalDisplayRotation >= 0 ? physicalDisplayRotation : displayRotation();
         int sensor = Optional.ofNullable(characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION)).orElse(0);
         boolean front = Objects.equals(characteristics.get(CameraCharacteristics.LENS_FACING), CameraCharacteristics.LENS_FACING_FRONT);
         return (sensor + (front ? display : -display) + 360) % 360;
@@ -393,62 +425,8 @@ final class CameraEngine implements AutoCloseable {
         characteristics = manager.getCameraCharacteristics(id);
         rotation = computeRotation();
         try {
-            encoder = MediaCodec.createByCodecName(encoderName(width, height, fps));
-            MediaCodecInfo.CodecCapabilities codecCaps = encoder.getCodecInfo().getCapabilitiesForType("video/avc");
-            bitrate = codecCaps.getVideoCapabilities().getBitrateRange().clamp(bitrate);
-            MediaCodec.Callback codecCallback = new MediaCodec.Callback() {
-                public void onInputBufferAvailable(MediaCodec codec, int index) {}
-                public void onOutputBufferAvailable(MediaCodec codec, int index, MediaCodec.BufferInfo info) {
-                    if (epoch != generation) return;
-                    try {
-                        if (info.size > 0) {
-                            ByteBuffer buffer = codec.getOutputBuffer(index);
-                            if (buffer != null) {
-                                buffer.position(info.offset);
-                                buffer.limit(info.offset + info.size);
-                                byte[] data = new byte[info.size];
-                                buffer.get(data);
-                                if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
-                                    publish((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 ? 1 : 0, info.presentationTimeUs, data);
-                                    frames++;
-                                    bytes += data.length;
-                                }
-                            }
-                        }
-                    } catch (Exception e) {
-                        fail(UiText.choose(activity, "Encoding error: ", "Kódolási hiba: ") + e.getMessage());
-                    } finally {
-                        try { codec.releaseOutputBuffer(index, false); } catch (IllegalStateException ignored) {}
-                    }
-                }
-                public void onOutputFormatChanged(MediaCodec codec, MediaFormat f) {
-                    if (epoch != generation) return;
-                    ByteBuffer sps = f.getByteBuffer("csd-0"), pps = f.getByteBuffer("csd-1");
-                    if (sps == null) {
-                        fail(UiText.choose(activity, "Missing H.264 configuration.", "Hiányzó H.264 konfiguráció."));
-                        return;
-                    }
-                    byte[] data = new byte[sps.remaining() + (pps == null ? 0 : pps.remaining())];
-                    int n = sps.remaining();
-                    sps.get(data, 0, n);
-                    if (pps != null) pps.get(data, n, pps.remaining());
-                    publish(2, 0, data);
-                }
-                public void onError(MediaCodec codec, MediaCodec.CodecException e) {
-                    if (epoch == generation) fail(UiText.choose(activity, "Encoder: ", "Kódoló: ") + e.getDiagnosticInfo());
-                }
-            };
-            encoder.setCallback(codecCallback, handler);
-            // Try High Profile + low-latency first; gracefully fall back on older chipsets that reject extra keys.
-            try {
-                encoder.configure(buildFormat(width, height, fps, bitrate, true, codecCaps), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-            } catch (Exception ignored) {
-                encoder.reset();
-                encoder.setCallback(codecCallback, handler);
-                encoder.configure(buildFormat(width, height, fps, bitrate, false, codecCaps), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-            }
-            encoderSurface = encoder.createInputSurface();
-            encoder.start();
+            startEncoder(epoch);
+            main.post(() -> { try { if (orientationListener.canDetectOrientation()) orientationListener.enable(); } catch (Exception ignored) {} });
             if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 throw new SecurityException(UiText.choose(activity, "Camera permission required", "Nincs kameraengedély"));
             }
@@ -507,12 +485,100 @@ final class CameraEngine implements AutoCloseable {
         }
     }
 
+    private void stopEncoder() {
+        if (encoder != null) {
+            try { encoder.stop(); } catch (Exception ignored) {}
+            try { encoder.release(); } catch (Exception ignored) {}
+            encoder = null;
+        }
+        if (encoderSurface != null) {
+            try { encoderSurface.release(); } catch (Exception ignored) {}
+            encoderSurface = null;
+        }
+        codecConfig = null;
+        lastKeyFrameNs = 0;
+    }
+
+    private void startEncoder(int epoch) throws Exception {
+        stopEncoder();
+        final MediaCodec created = MediaCodec.createByCodecName(encoderName(width, height, fps));
+        encoder = created;
+        MediaCodecInfo.CodecCapabilities codecCaps = created.getCodecInfo().getCapabilitiesForType("video/avc");
+        bitrate = codecCaps.getVideoCapabilities().getBitrateRange().clamp(computeBitrate(width, fps, quality));
+        MediaCodec.Callback codecCallback = new MediaCodec.Callback() {
+            public void onInputBufferAvailable(MediaCodec codec, int index) {}
+            public void onOutputBufferAvailable(MediaCodec codec, int index, MediaCodec.BufferInfo info) {
+                if (epoch != generation || codec != encoder) {
+                    try { codec.releaseOutputBuffer(index, false); } catch (IllegalStateException ignored) {}
+                    return;
+                }
+                try {
+                    if (info.size > 0) {
+                        ByteBuffer buffer = codec.getOutputBuffer(index);
+                        if (buffer != null) {
+                            buffer.position(info.offset);
+                            buffer.limit(info.offset + info.size);
+                            byte[] data = new byte[info.size];
+                            buffer.get(data);
+                            if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                                publish((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 ? 1 : 0, info.presentationTimeUs, data);
+                                frames++;
+                                bytes += data.length;
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    fail(UiText.choose(activity, "Encoding error: ", "Kódolási hiba: ") + e.getMessage());
+                } finally {
+                    try { codec.releaseOutputBuffer(index, false); } catch (IllegalStateException ignored) {}
+                }
+            }
+            public void onOutputFormatChanged(MediaCodec codec, MediaFormat f) {
+                if (epoch != generation || codec != encoder) return;
+                ByteBuffer sps = f.getByteBuffer("csd-0"), pps = f.getByteBuffer("csd-1");
+                if (sps == null) {
+                    fail(UiText.choose(activity, "Missing H.264 configuration.", "Hiányzó H.264 konfiguráció."));
+                    return;
+                }
+                byte[] data = new byte[sps.remaining() + (pps == null ? 0 : pps.remaining())];
+                int n = sps.remaining();
+                sps.get(data, 0, n);
+                if (pps != null) pps.get(data, n, pps.remaining());
+                publish(2, 0, data);
+            }
+            public void onError(MediaCodec codec, MediaCodec.CodecException e) {
+                if (epoch == generation && codec == encoder) fail(UiText.choose(activity, "Encoder: ", "Kódoló: ") + e.getDiagnosticInfo());
+            }
+        };
+        created.setCallback(codecCallback, handler);
+        // Try High Profile + low-latency first; gracefully fall back on older chipsets that reject extra keys.
+        try {
+            created.configure(buildFormat(width, height, fps, bitrate, true, codecCaps), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        } catch (Exception ignored) {
+            created.reset();
+            created.setCallback(codecCallback, handler);
+            created.configure(buildFormat(width, height, fps, bitrate, false, codecCaps), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        }
+        encoderSurface = created.createInputSurface();
+        created.start();
+    }
+
     @SuppressWarnings("deprecation")
     private void createSession(int epoch, boolean withPreview) throws Exception {
         final int revision = ++sessionRevision;
+        final boolean rebuilding = session != null;
         CaptureRequest previous = request == null ? null : request.build();
-        if (session != null) { session.close(); session = null; }
+        if (session != null) {
+            try { session.stopRepeating(); } catch (Exception ignored) {}
+            try { session.abortCaptures(); } catch (Exception ignored) {}
+            session.close();
+            session = null;
+        }
         if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
+        // Recreate MediaCodec + InputSurface on session rebuilds so Qualcomm/Exynos HALs never suffer UBWC stride corruption.
+        if (rebuilding || encoderSurface == null) {
+            startEncoder(epoch);
+        }
         request = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
         request.addTarget(encoderSurface);
         List<Surface> surfaces = new ArrayList<>();
@@ -743,7 +809,9 @@ final class CameraEngine implements AutoCloseable {
     }
 
     private void updatePreviewTransform() {
-        final int angle = rotation, pw = previewWidth, ph = previewHeight;
+        final int displayRot = displayRotation();
+        final int sensor = characteristics == null ? 0 : Optional.ofNullable(characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION)).orElse(0);
+        final int pw = previewWidth, ph = previewHeight;
         final boolean flip = mirror;
         TextureView target = preview;
         if (target == null) return;
@@ -751,12 +819,19 @@ final class CameraEngine implements AutoCloseable {
             if (target != preview) return;
             int vw = target.getWidth(), vh = target.getHeight();
             if (vw == 0 || vh == 0 || pw == 0 || ph == 0) return;
-            boolean turn = angle % 180 != 0;
-            float fit = Math.min(vw / (float) (turn ? ph : pw), vh / (float) (turn ? pw : ph));
+            // Camera2 SurfaceTexture already applies SENSOR_ORIENTATION before TextureView stretches to (vw, vh).
+            boolean sensorTurn = sensor % 180 != 0;
+            float bufW = sensorTurn ? ph : pw;
+            float bufH = sensorTurn ? pw : ph;
+            int previewAngle = (360 - displayRot) % 360;
+            boolean dispTurn = previewAngle % 180 != 0;
+            float shownW = dispTurn ? bufH : bufW;
+            float shownH = dispTurn ? bufW : bufH;
+            float fit = Math.min(vw / shownW, vh / shownH);
             android.graphics.Matrix matrix = new android.graphics.Matrix();
-            matrix.setScale(pw / (float) vw, ph / (float) vh);
-            matrix.postTranslate(-pw / 2f, -ph / 2f);
-            matrix.postRotate(angle);
+            matrix.setScale(bufW / vw, bufH / vh);
+            matrix.postTranslate(-bufW / 2f, -bufH / 2f);
+            if (previewAngle != 0) matrix.postRotate(previewAngle);
             matrix.postScale(flip ? -fit : fit, fit);
             matrix.postTranslate(vw / 2f, vh / 2f);
             target.setTransform(matrix);
@@ -787,6 +862,7 @@ final class CameraEngine implements AutoCloseable {
         return new JSONObject()
             .put("phase", phase).put("error", error).put("cameraId", cameraId).put("mode", mode)
             .put("width", width).put("height", height).put("targetFps", fps).put("rotation", rotation)
+            .put("sensorOrientation", characteristics == null ? 0 : Optional.ofNullable(characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION)).orElse(0))
             .put("rotationOverride", rotationOverride).put("mirror", mirror)
             .put("quality", quality).put("stabilization", stabilization).put("whiteBalance", whiteBalance)
             .put("phonePreview", previewSurface != null).put("phonePreviewEnabled", phonePreviewEnabled)
@@ -810,18 +886,17 @@ final class CameraEngine implements AutoCloseable {
     private void stop() {
         generation++;
         sessionRevision++;
+        main.post(() -> { try { orientationListener.disable(); } catch (Exception ignored) {} });
+        physicalDisplayRotation = -1;
         if (session != null) { session.close(); session = null; }
         if (camera != null) { camera.close(); camera = null; }
-        if (encoder != null) { try { encoder.stop(); } catch (Exception ignored) {} encoder.release(); encoder = null; }
-        if (encoderSurface != null) { encoderSurface.release(); encoderSurface = null; }
+        stopEncoder();
         if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
         request = null;
         phase = "idle";
         frames = 0;
         bytes = 0;
         startNs = 0;
-        codecConfig = null;
-        lastKeyFrameNs = 0;
         video.reset();
         if (wifiVideo != null) wifiVideo.reset();
     }

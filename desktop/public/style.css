@@ -234,6 +234,52 @@
     padding: 20px 22px;
   }
 
+  .step-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-block-end: 8px;
+  }
+  .step-head .step-tag {
+    margin-block-end: 0;
+  }
+  .seg-tabs {
+    display: inline-flex;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg-tab {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 5px;
+    white-space: nowrap;
+  }
+  .seg-tab.active {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  .ios-net-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-block-start: 8px;
+  }
+  .ios-net-row .mono {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    word-break: break-all;
+    user-select: all;
+  }
+
   .card {
     background: var(--surface);
     border: 1px solid var(--border);

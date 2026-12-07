@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>DroidVideo · iPhone / iPad Camera</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="stylesheet" href="/ios.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="/icon.svg" alt="" width="24" height="24">
+        <div>
+          <strong>DroidVideo</strong>
+          <span id="connState" class="sub">Connecting to PC…</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button type="button" id="flipBtn" class="chip" data-hu="Váltás">Flip</button>
+        <button type="button" id="dimBtn" class="chip" data-hu="Sötét">Dim</button>
+        <button type="button" id="langBtn" class="chip">HU</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="stage">
+        <video id="preview" playsinline muted autoplay></video>
+        <div id="emptyState" class="empty">
+          <p id="emptyText" data-hu="Koppints az Élőkép indítása gombra a kamera megosztásához.">Tap Start camera to stream to your PC.</p>
+        </div>
+        <div class="overlay-bottom">
+          <span id="liveBadge" class="pill">Ready</span>
+          <button type="button" id="rotateBtn" class="pill btn-pill">↻ 0°</button>
+        </div>
+      </section>
+
+      <section class="controls">
+        <button type="button" id="startBtn" class="btn primary" data-hu="Élőkép indítása">Start camera</button>
+
+        <div class="grid-two">
+          <label class="field">
+            <span data-hu="Kamera">Lens</span>
+            <select id="lensSelect"></select>
+          </label>
+          <label class="field">
+            <span data-hu="Felbontás">Mode</span>
+            <select id="modeSelect">
+              <option value="1920x1080@60">1080p / 60 fps</option>
+              <option value="1920x1080@30" selected>1080p / 30 fps</option>
+              <option value="3840x2160@30">4K / 30 fps</option>
+              <option value="1280x720@60">720p / 60 fps</option>
+              <option value="1280x720@30">720p / 30 fps</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="grid-two">
+          <label class="field">
+            <span data-hu="Minőség">Quality</span>
+            <select id="qualitySelect">
+              <option value="eco" data-hu="Takarékos">Eco</option>
+              <option value="balanced" selected data-hu="Normál">Balanced</option>
+              <option value="studio" data-hu="Stúdió">Studio</option>
+            </select>
+          </label>
+          <label class="field" id="zoomWrap" hidden>
+            <span>Zoom <b id="zoomLabel">1.0×</b></span>
+            <input id="zoomRange" type="range" min="1" max="5" step="0.1" value="1">
+          </label>
+        </div>
+
+        <div class="toggles">
+          <label class="toggle-row">
+            <span data-hu="Tükörkép">Mirror</span>
+            <input id="mirrorToggle" type="checkbox" switch>
+          </label>
+          <label class="toggle-row" id="torchRow" hidden>
+            <span data-hu="Vaku">Torch</span>
+            <input id="torchToggle" type="checkbox" switch>
+          </label>
+          <label class="toggle-row">
+            <span data-hu="Mikrofon (OBS hang)">Microphone (OBS audio)</span>
+            <input id="micToggle" type="checkbox" switch checked>
+          </label>
+        </div>
+
+        <div class="vu-row">
+          <span class="vu-label" id="audioNote" data-hu="Mikrofon">Mic</span>
+          <div class="vu-track"><div id="vuFill" class="vu-fill"></div></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="dimCover" class="dim-cover" hidden>
+    <p data-hu="Tartsd nyomva 1 másodpercig a kijelző felébresztéséhez">Hold for 1 second to wake screen</p>
+  </div>
+
+  <script type="module" src="/ios.js"></script>
+</body>
+</html>

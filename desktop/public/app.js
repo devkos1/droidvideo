@@ -13,6 +13,9 @@ let status = null;
 let network = null;
 let virtual = {};
 let components = {};
+let iosInfo = { active: false, ips: [], url: '', token: '', port: 0, connected: false };
+let iosLoading = false;
+let pauseOnLock = true;
 let previewEnabled = true;
 let backgroundAvailable = false;
 let busy = false;
@@ -103,6 +106,32 @@ function setBadge(el, ok, warn, okText, warnText, offText) {
   else { el.textContent = offText; }
 }
 
+function formatPinValue(raw) {
+  const digits = String(raw || '').replace(/\D+/g, '').slice(0, 6);
+  return digits.length > 3 ? `${digits.slice(0, 3)} ${digits.slice(3)}` : digits;
+}
+
+function attachPinFormatter(input) {
+  const format = () => {
+    const start = input.selectionStart ?? input.value.length;
+    const digitsBefore = input.value.slice(0, start).replace(/\D+/g, '').length;
+    const formatted = formatPinValue(input.value);
+    if (input.value !== formatted) {
+      input.value = formatted;
+      const pos = digitsBefore > 3 ? digitsBefore + 1 : digitsBefore;
+      try { input.setSelectionRange(pos, pos); } catch {}
+    }
+  };
+  input.addEventListener('input', format);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Backspace' && input.selectionStart === 4 && input.selectionEnd === 4 && input.value[3] === ' ') {
+      e.preventDefault();
+      input.value = formatPinValue(input.value.slice(0, 2) + input.value.slice(4));
+      try { input.setSelectionRange(2, 2); } catch {}
+    }
+  });
+}
+
 function renderDevices(force = false) {
   const sig = JSON.stringify({ usb: lastUsbDevices, wifi: lastWifiDevices, lang: document.documentElement.lang, busy });
   if (!force && sig === lastDeviceSignature) return;
@@ -182,12 +211,13 @@ function renderDevices(force = false) {
     const pinInput = document.createElement('input');
     pinInput.type = 'text';
     pinInput.inputMode = 'numeric';
-    pinInput.maxLength = 7;
+    pinInput.maxLength = 9;
     pinInput.className = 'pin-input';
     pinInput.dataset.wifiIp = w.ip;
     pinInput.placeholder = '123 456';
     pinInput.setAttribute('aria-label', t('6-digit pairing code', '6 jegyű párosítási kód'));
-    pinInput.value = savedPins.get(w.ip) || '';
+    pinInput.value = formatPinValue(savedPins.get(w.ip) || '');
+    attachPinFormatter(pinInput);
     const connectBtn = document.createElement('button');
     connectBtn.type = 'button';
     connectBtn.className = 'btn primary';
@@ -220,8 +250,61 @@ function renderDevices(force = false) {
   }
 }
 
+function renderIosQr() {
+  const ipSelect = $('iosIpSelect');
+  const ips = iosInfo?.ips || [];
+  const prev = ipSelect.value;
+  ipSelect.replaceChildren();
+  for (const item of ips) {
+    ipSelect.add(new Option(`${item.ip} (${item.name})`, item.ip));
+  }
+  if (ips.some(i => i.ip === prev)) ipSelect.value = prev;
+  const chosenIp = ipSelect.value || ips[0]?.ip || '127.0.0.1';
+  const url = iosInfo?.active && iosInfo.port && iosInfo.token
+    ? `https://${chosenIp}:${iosInfo.port}/?t=${iosInfo.token}`
+    : '';
+  $('iosUrlText').textContent = url || t('Starting local HTTPS camera server…', 'Helyi HTTPS kameraszerver indítása…');
+  if (url) {
+    renderQrSvg($('iosQr'), url, t('QR code to open DroidVideo on iPhone or iPad', 'QR-kód a DroidVideo megnyitásához iPhone-on vagy iPaden'));
+  }
+}
+
+async function openIosTab() {
+  $('tabAndroid').classList.remove('active');
+  $('tabAndroid').setAttribute('aria-selected', 'false');
+  $('tabIos').classList.add('active');
+  $('tabIos').setAttribute('aria-selected', 'true');
+  $('androidPanel').hidden = true;
+  $('iosPanel').hidden = false;
+  if (!iosInfo?.active && !iosLoading) {
+    iosLoading = true;
+    try {
+      iosInfo = await api('ios-start');
+      renderIosQr();
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      iosLoading = false;
+    }
+  } else {
+    renderIosQr();
+  }
+}
+
+function openAndroidTab() {
+  $('tabIos').classList.remove('active');
+  $('tabIos').setAttribute('aria-selected', 'false');
+  $('tabAndroid').classList.add('active');
+  $('tabAndroid').setAttribute('aria-selected', 'true');
+  $('iosPanel').hidden = true;
+  $('androidPanel').hidden = false;
+}
+
 function sync(next) {
+  const wasConnected = connected;
   previewEnabled = next.previewEnabled !== false;
+  if (typeof next.pauseOnLock === 'boolean') pauseOnLock = next.pauseOnLock;
+  if (next.ios) iosInfo = next.ios;
   backgroundAvailable = !!next.backgroundAvailable;
   if (!previewEnabled) hasFrame = false;
   connected = !!next.connected;
@@ -232,6 +315,16 @@ function sync(next) {
   components = next.components || {};
   sender?.update(next);
   if (!connected || !['streaming', 'starting'].includes(status?.phase)) hasFrame = false;
+  if (!wasConnected && connected && !cameras.length) {
+    api('cameras').then(async res => {
+      cameras = res.cameras || [];
+      setOptions($('camera'), cameras);
+      if (cameras.some(c => c.id === status?.cameraId)) $('camera').value = status.cameraId;
+      loadModes(status?.mode);
+      await refreshAudio();
+      render();
+    }).catch(() => {});
+  }
 
   if (!busy && connected && status) {
     if (cameras.some(c => c.id === status.cameraId) && ['streaming', 'starting'].includes(status.phase)) {
@@ -277,9 +370,10 @@ function render() {
   $('background').disabled = busy;
 
   $('connectionBadge').classList.toggle('connected', connected);
-  const deviceLabel = status?.deviceName || (transport === 'wifi' ? 'Wi-Fi' : 'USB');
+  const transportLabel = transport === 'ios' ? 'iPhone / iPad' : transport === 'wifi' ? 'Wi-Fi' : 'USB';
+  const deviceLabel = status?.deviceName || transportLabel;
   $('connectionText').textContent = connected
-    ? `${transport === 'wifi' ? 'Wi-Fi' : 'USB'} · ${deviceLabel}`
+    ? `${transportLabel} · ${deviceLabel}`
     : t('No phone connected', 'Nincs telefon');
 
   // Output badges (start screen + live view + setup dialog)
@@ -320,6 +414,7 @@ function render() {
   $('previewHint').textContent = status?.error || '';
   $('previewToggle').disabled = busy;
   $('previewToggle').textContent = previewEnabled ? t('Pause preview', 'Előnézet szünet') : t('Resume preview', 'Előnézet be');
+  $('rotateQuick').disabled = busy || !connected;
 
   $('statusDot').classList.toggle('active', streaming && hasFrame);
   $('streamState').textContent = status?.error
@@ -373,7 +468,9 @@ function render() {
   $('rotationOverride').disabled = !connected || busy;
   $('mirror').disabled = !connected || busy;
   $('stabilization').disabled = !connected || busy || !camera?.stabilization;
-  $('phonePreview').disabled = !connected || busy;
+  $('phonePreview').disabled = !connected || busy || transport === 'ios';
+  if (!busy) $('lockPause').checked = !!pauseOnLock;
+  $('lockPause').disabled = busy;
   $('zoom').disabled = !streaming || busy || !(camera?.maxZoom > camera?.minZoom);
   $('exposure').disabled = !streaming || busy || !(camera?.exposureMax > camera?.exposureMin);
   $('whiteBalance').disabled = !connected || busy;
@@ -505,6 +602,11 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
 }
 
 // Wire events
+$('tabAndroid').addEventListener('click', openAndroidTab);
+$('tabIos').addEventListener('click', openIosTab);
+$('iosIpSelect').addEventListener('change', renderIosQr);
+attachPinFormatter($('manualPin'));
+$('manualPin').addEventListener('keydown', e => { if (e.key === 'Enter') connectWifiPin($('manualIp').value, $('manualPin').value); });
 $('refresh').addEventListener('click', () => scanDevices(true));
 $('manualPinConnect').addEventListener('click', () => connectWifiPin($('manualIp').value, $('manualPin').value));
 $('linkConnect').addEventListener('click', () => connectWifiLink($('pairing').value.trim()));
@@ -547,6 +649,11 @@ $('virtualSwitch').addEventListener('change', () => {
   });
 });
 $('previewToggle').addEventListener('click', () => action(async () => sync(await api('preview', { enabled: !previewEnabled }))));
+$('rotateQuick').addEventListener('click', () => {
+  const cur = Number.isInteger(status?.rotationOverride) && status.rotationOverride >= 0 ? status.rotationOverride : (status?.rotation || 0);
+  const next = (cur + 90) % 360;
+  action(async () => { status = await api('control', { rotationOverride: next }); });
+});
 $('gridToggle').addEventListener('click', () => {
   const on = $('gridOverlay').hidden;
   $('gridOverlay').hidden = !on;
@@ -568,6 +675,7 @@ $('rotationOverride').addEventListener('change', () => { const v = Number($('rot
 $('mirror').addEventListener('change', () => { const v = $('mirror').checked; action(async () => { status = await api('control', { mirror: v }); }); });
 $('stabilization').addEventListener('change', () => { const v = $('stabilization').checked; action(async () => { status = await api('control', { stabilization: v }); }); });
 $('phonePreview').addEventListener('change', () => { const v = $('phonePreview').checked; action(async () => { status = await api('control', { phonePreview: v }); }); });
+$('lockPause').addEventListener('change', () => { const v = $('lockPause').checked; action(async () => sync(await api('lock-pause', { enabled: v }))); });
 $('whiteBalance').addEventListener('change', () => { const v = $('whiteBalance').value; action(async () => { status = await api('control', { whiteBalance: v }); }); });
 $('torch').addEventListener('change', () => { const v = $('torch').checked; action(async () => { status = await api('control', { torch: v }); }); });
 $('autofocus').addEventListener('click', () => action(async () => { status = await api('control', { autofocus: true }); }));

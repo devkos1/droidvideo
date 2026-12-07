@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
   <title>DroidVideo</title>
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="stylesheet" href="/style.css">
@@ -35,18 +36,46 @@
 
       <div class="steps-grid">
         <article class="card">
-          <div class="step-tag" data-hu="1. LÉPÉS · TELEFON">STEP 1 · PHONE</div>
-          <h3 data-hu="Tedd fel a DroidVideo appot a telefonodra">Install DroidVideo on your phone</h3>
-          <div class="qr-row">
-            <div id="apkQr" class="qr-box"></div>
-            <div class="qr-info">
-              <p data-hu="Olvasd be a telefonod kamerájával az Android app letöltéséhez — vagy dugd be USB-n, és fent 1 kattintással feltelepítjük.">Scan with your phone camera to download the Android app — or plug in a USB cable to install it in one click above.</p>
-              <ol class="simple-steps">
-                <li data-hu="Nyisd meg a telefonon a DroidVideót.">Open DroidVideo on your phone.</li>
-                <li data-hu="A telefonos beállító végigvezet az engedélyeken és az USB-hibakeresésen (vagy Wi-Fi kódon).">Follow the phone’s interactive setup for permissions and USB debugging (or Wi-Fi code).</li>
-                <li data-hu="A telefon felül magától megjelenik — kattints a Csatlakozás gombra.">Your phone appears above automatically — click Connect.</li>
-              </ol>
-              <button type="button" id="openDownload" class="link-btn" data-hu="Letöltési oldal megnyitása böngészőben ↗">Open download page in browser ↗</button>
+          <div class="step-head">
+            <div class="step-tag" data-hu="1. LÉPÉS · TELEFON">STEP 1 · PHONE</div>
+            <div class="seg-tabs" role="tablist" aria-label="Phone type">
+              <button type="button" id="tabAndroid" class="seg-tab active" role="tab" aria-selected="true">Android</button>
+              <button type="button" id="tabIos" class="seg-tab" role="tab" aria-selected="false" data-hu="iPhone / iPad (app nélkül)">iPhone / iPad (no app)</button>
+            </div>
+          </div>
+
+          <div id="androidPanel">
+            <h3 data-hu="Tedd fel a DroidVideo appot a telefonodra">Install DroidVideo on your phone</h3>
+            <div class="qr-row">
+              <div id="apkQr" class="qr-box"></div>
+              <div class="qr-info">
+                <p data-hu="Olvasd be a telefonod kamerájával az Android app letöltéséhez — vagy dugd be USB-n, és fent 1 kattintással feltelepítjük.">Scan with your phone camera to download the Android app — or plug in a USB cable to install it in one click above.</p>
+                <ol class="simple-steps">
+                  <li data-hu="Nyisd meg a telefonon a DroidVideót.">Open DroidVideo on your phone.</li>
+                  <li data-hu="A telefonos beállító végigvezet az engedélyeken és az USB-hibakeresésen (vagy Wi-Fi kódon).">Follow the phone’s interactive setup for permissions and USB debugging (or Wi-Fi code).</li>
+                  <li data-hu="A telefon felül magától megjelenik — kattints a Csatlakozás gombra.">Your phone appears above automatically — click Connect.</li>
+                </ol>
+                <button type="button" id="openDownload" class="link-btn" data-hu="Letöltési oldal megnyitása böngészőben ↗">Open download page in browser ↗</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="iosPanel" hidden>
+            <h3 data-hu="Csatlakoztass iPhone-t vagy iPadet telepítés nélkül">Connect an iPhone or iPad — nothing to install</h3>
+            <div class="qr-row">
+              <div id="iosQr" class="qr-box"></div>
+              <div class="qr-info">
+                <p data-hu="A PC saját helyi HTTPS oldalt nyit a Wi-Fi hálózaton. Olvasd be a QR-kódot az iPhone Kamerával (iOS 16.4+ Safari):">Your PC serves a local HTTPS camera page on your Wi-Fi. Scan this QR code with the iPhone Camera app (iOS 16.4+ Safari):</p>
+                <ol class="simple-steps">
+                  <li data-hu="Koppints a Safari linkre (első alkalommal: Részletek → webhely megnyitása).">Open the link in Safari (first time: Show Details → visit this website).</li>
+                  <li data-hu="Engedélyezd a kamerát, majd koppints az Élőkép indítása gombra.">Allow camera access and tap Start camera.</li>
+                  <li data-hu="A kép rögtön megjelenik itt, az OBS-ben és a virtuális kamerában.">Video appears here, in OBS and in the virtual camera automatically.</li>
+                </ol>
+                <div class="ios-net-row">
+                  <select id="iosIpSelect" aria-label="PC network address"></select>
+                  <span id="iosUrlText" class="mono muted-text"></span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -60,7 +89,7 @@
                 </div>
                 <div>
                   <label for="manualPin" data-hu="6 jegyű kód">6-digit code</label>
-                  <input id="manualPin" type="text" placeholder="482 915" inputmode="numeric" maxlength="7">
+                  <input id="manualPin" type="text" placeholder="482 915" inputmode="numeric" maxlength="9">
                 </div>
                 <button type="button" id="manualPinConnect" class="btn primary" data-hu="Csatlakozás">Connect</button>
               </div>
@@ -131,6 +160,7 @@
               <span class="vf-chip" id="modeTag">—</span>
             </div>
             <div class="vf-top-right">
+              <button type="button" id="rotateQuick" class="vf-btn" data-hu="↻ Forgatás">↻ Rotate</button>
               <button type="button" id="gridToggle" class="vf-btn" aria-pressed="false" data-hu="Rács">Grid</button>
               <button type="button" id="previewToggle" class="vf-btn" data-hu="Előnézet szünet">Pause preview</button>
             </div>
@@ -222,6 +252,10 @@
             <label for="phonePreview" data-hu="Telefonos előnézet (ki = hűvösebb)">Phone preview (off = cooler)</label>
             <input id="phonePreview" class="toggle" type="checkbox" switch checked>
           </div>
+          <div class="toggle-row">
+            <label for="lockPause" data-hu="Adás leállítása zároláskor (Win+L)">Auto-stop on Windows lock (Win+L)</label>
+            <input id="lockPause" class="toggle" type="checkbox" switch checked>
+          </div>
         </div>
 
         <div class="ctrl-group">
@@ -287,7 +321,7 @@
   </main>
 
   <footer class="footer">
-    <span data-hu="DroidVideo 0.4.1 · A kép és hang helyben marad, felhő nélkül.">DroidVideo 0.4.1 · Video and audio stay local. No cloud.</span>
+    <span data-hu="DroidVideo 0.5.0 · A kép és hang helyben marad, felhő nélkül.">DroidVideo 0.5.0 · Video and audio stay local. No cloud.</span>
     <button type="button" id="licenses" class="link-btn" data-hu="Licencek és forráskód">Licenses &amp; source</button>
   </footer>
 

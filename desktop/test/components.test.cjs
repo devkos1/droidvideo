@@ -42,20 +42,24 @@ test('microphone setup is unavailable and never launches an installer',async()=>
   assert.equal(manager.status().installing,false);
 });
 
-test('OBS status distinguishes a missing, outdated and matching plugin',async t=>{
+test('OBS status distinguishes a missing, outdated, legacy-location and matching plugin',async t=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'dv-obs-version-'));
-  const pluginDirectory=path.join(directory,'obs-plugins','64bit');
-  fs.mkdirSync(pluginDirectory,{recursive:true});
+  const legacyDirectory=path.join(directory,'obs-plugins','64bit');
+  const modernDirectory=path.join(directory,'programdata-obs','droidvideo-obs');
+  fs.mkdirSync(legacyDirectory,{recursive:true});
+  fs.mkdirSync(modernDirectory,{recursive:true});
   const bundled=path.join(directory,'droidvideo-obs.dll');
-  const installed=path.join(pluginDirectory,'droidvideo-obs.dll');
+  const legacy=path.join(legacyDirectory,'droidvideo-obs.dll');
+  const installed=path.join(modernDirectory,'droidvideo-obs.dll');
   fs.writeFileSync(bundled,'current');
-  t.after(()=>{
-    fs.unlinkSync(installed);fs.unlinkSync(bundled);
-    fs.rmdirSync(pluginDirectory);fs.rmdirSync(path.dirname(pluginDirectory));fs.rmdirSync(directory);
-  });
-  const manager=new Components(directory,{run:async()=>({stdout:''})});manager.obsRoot=directory;
+  t.after(()=>{ fs.rmSync(directory,{recursive:true,force:true}); });
+  const manager=new Components(directory,{run:async()=>({stdout:''}),obsPluginsRoot:modernDirectory});manager.obsRoot=directory;
   let state=await manager.refresh();
   assert.equal(state.obsPresent,false);assert.equal(state.obsUpdateRequired,false);
+  // Legacy Program Files install should be flagged for update/migration even if bytes match.
+  fs.writeFileSync(legacy,'current');state=await manager.refresh();
+  assert.equal(state.obsPresent,true);assert.equal(state.obsInstalled,false);assert.equal(state.obsUpdateRequired,true);
+  fs.unlinkSync(legacy);
   fs.writeFileSync(installed,'old');state=await manager.refresh();
   assert.equal(state.obsInstalled,false);assert.equal(state.obsUpdateRequired,true);
   fs.writeFileSync(installed,'current');state=await manager.refresh();

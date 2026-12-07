@@ -53,7 +53,7 @@ public final class MainActivity extends Activity {
     private Spinner cameras, modes, bitratePreset, whiteBalance, rotationSpinner, microphones, audioModeSpinner, channels;
     private SeekBar zoom, exposure;
     private Switch torch, mirrorSwitch, stabSwitch, phonePreviewSwitch;
-    private Button start, autofocus, wifiBtn;
+    private Button start, autofocus, wifiBtn, rotateBtn;
 
     // Interactive setup checklist views
     private Button setupAutoBtn, setupContinueBtn, setupTabUsb, setupTabWifi;
@@ -150,6 +150,28 @@ public final class MainActivity extends Activity {
         b.setMinHeight(dp(40));
         b.setMinimumHeight(dp(40));
         return b;
+    }
+
+    private Button chipButton(String label) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setSingleLine(true);
+        b.setTextSize(12);
+        b.setTextColor(TEXT);
+        b.setBackground(box(CARD, 8, BORDER));
+        b.setPadding(dp(10), dp(4), dp(10), dp(4));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(dp(34));
+        b.setMinimumHeight(dp(34));
+        return b;
+    }
+
+    private LinearLayout.LayoutParams chipParams(int leftMarginDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(34));
+        lp.leftMargin = dp(leftMarginDp);
+        return lp;
     }
 
     private void gap(LinearLayout panel, int n) {
@@ -646,45 +668,52 @@ public final class MainActivity extends Activity {
         cameraContainer.setOrientation(LinearLayout.VERTICAL);
         cameraContainer.setPadding(dp(12), dp(8), dp(12), dp(10));
 
-        // Top toolbar
+        // Top toolbar (compact chips + horizontal scroll fallback so nothing ever clips on narrow/scaled screens)
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("DroidVideo", 19, TEXT);
+
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text("DroidVideo", 16, TEXT);
         title.setTypeface(null, Typeface.BOLD);
-        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-
+        title.setSingleLine(true);
+        left.addView(title);
         batteryText = text("", 11, MUTED);
-        batteryText.setPadding(0, 0, dp(8), 0);
-        top.addView(batteryText);
+        batteryText.setSingleLine(true);
+        left.addView(batteryText);
+        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(-2, -2);
+        leftLp.rightMargin = dp(8);
+        top.addView(left, leftLp);
 
-        Button setupBtn = button(t("Setup", "Beállítás"), false);
+        HorizontalScrollView actionsScroll = new HorizontalScrollView(this);
+        actionsScroll.setHorizontalScrollBarEnabled(false);
+        actionsScroll.setFillViewport(true);
+        LinearLayout actionsRow = new LinearLayout(this);
+        actionsRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+
+        Button setupBtn = chipButton(t("Setup", "Beállítás"));
         setupBtn.setOnClickListener(v -> showSetup(true));
-        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(-2, dp(36));
-        b1.leftMargin = dp(6);
-        top.addView(setupBtn, b1);
+        actionsRow.addView(setupBtn, chipParams(0));
 
-        wifiBtn = button("Wi-Fi", false);
+        wifiBtn = chipButton("Wi-Fi");
         wifiBtn.setOnClickListener(v -> wifiDialog());
-        LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(-2, dp(36));
-        b2.leftMargin = dp(6);
-        top.addView(wifiBtn, b2);
+        actionsRow.addView(wifiBtn, chipParams(6));
 
-        Button sleep = button(t("Dim", "Sötét"), false);
+        Button sleep = chipButton(t("Dim", "Sötét"));
         sleep.setOnClickListener(v -> darken());
-        LinearLayout.LayoutParams b3 = new LinearLayout.LayoutParams(-2, dp(36));
-        b3.leftMargin = dp(6);
-        top.addView(sleep, b3);
+        actionsRow.addView(sleep, chipParams(6));
 
-        Button lang = button(UiText.english(this) ? "EN" : "HU", false);
+        Button lang = chipButton(UiText.english(this) ? "EN" : "HU");
         lang.setOnClickListener(v -> {
             getSharedPreferences("ui", 0).edit().putString("language", UiText.english(this) ? "hu" : "en").apply();
             recreate();
         });
-        LinearLayout.LayoutParams b4 = new LinearLayout.LayoutParams(-2, dp(36));
-        b4.leftMargin = dp(6);
-        top.addView(lang, b4);
+        actionsRow.addView(lang, chipParams(6));
 
-        cameraContainer.addView(top, new LinearLayout.LayoutParams(-1, dp(44)));
+        actionsScroll.addView(actionsRow, new HorizontalScrollView.LayoutParams(-2, -1));
+        top.addView(actionsScroll, new LinearLayout.LayoutParams(0, -1, 1));
+
+        cameraContainer.addView(top, new LinearLayout.LayoutParams(-1, dp(46)));
 
         // Responsive body (portrait: vertical, landscape: horizontal)
         bodyLayout = new LinearLayout(this);
@@ -721,6 +750,23 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams st = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
         st.setMargins(dp(10), 0, dp(10), dp(10));
         previewFrame.addView(state, st);
+
+        rotateBtn = chipButton("↻ Auto");
+        rotateBtn.setBackground(box(0xd914181e, 8, BORDER));
+        rotateBtn.setOnClickListener(v -> {
+            int curOverride = status.optInt("rotationOverride", -1);
+            int curAngle = status.optInt("rotation", 0);
+            int next = curOverride < 0 ? ((curAngle + 90) % 360) : ((curOverride + 90) % 360);
+            command("/control", obj("rotationOverride", next));
+        });
+        rotateBtn.setOnLongClickListener(v -> {
+            command("/control", obj("rotationOverride", -1));
+            toast(t("Rotation: Auto (sensor)", "Forgatás: Automatikus (szenzor)"));
+            return true;
+        });
+        FrameLayout.LayoutParams rotLp = new FrameLayout.LayoutParams(-2, dp(32), Gravity.BOTTOM | Gravity.END);
+        rotLp.setMargins(dp(10), 0, dp(10), dp(10));
+        previewFrame.addView(rotateBtn, rotLp);
 
         bodyLayout.addView(previewFrame);
 
@@ -886,7 +932,7 @@ public final class MainActivity extends Activity {
 
         preview.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             public void onSurfaceTextureAvailable(SurfaceTexture t, int w, int h) { if (service != null && visible) service.engine.attachPreview(preview); }
-            public void onSurfaceTextureSizeChanged(SurfaceTexture t, int w, int h) { if (service != null && visible) service.engine.attachPreview(preview); }
+            public void onSurfaceTextureSizeChanged(SurfaceTexture t, int w, int h) { if (service != null && visible) service.engine.refreshPreviewTransform(); }
             public void onSurfaceTextureUpdated(SurfaceTexture t) {}
             public boolean onSurfaceTextureDestroyed(SurfaceTexture t) { if (service != null) { service.engine.detachPreview(t); return false; } return true; }
         });
@@ -899,7 +945,13 @@ public final class MainActivity extends Activity {
                 float[] p = {e.getX(), e.getY()};
                 if (preview.getTransform(null).invert(inv)) inv.mapPoints(p);
                 if (p[0] >= 0 && p[1] >= 0 && p[0] <= v.getWidth() && p[1] <= v.getHeight()) {
-                    command("/control", obj("focusX", p[0] / v.getWidth(), "focusY", p[1] / v.getHeight()));
+                    double u = p[0] / v.getWidth(), vv = p[1] / v.getHeight();
+                    int sensor = status.optInt("sensorOrientation", 0);
+                    double fx = u, fy = vv;
+                    if (sensor == 90) { fx = vv; fy = 1.0 - u; }
+                    else if (sensor == 180) { fx = 1.0 - u; fy = 1.0 - vv; }
+                    else if (sensor == 270) { fx = 1.0 - vv; fy = u; }
+                    command("/control", obj("focusX", fx, "focusY", fy));
                 }
             }
             return true;
@@ -948,6 +1000,7 @@ public final class MainActivity extends Activity {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         applyOrientationLayout(newConfig.orientation);
+        if (service != null && service.engine != null) service.engine.refreshPreviewTransform();
     }
 
     public void onCreate(Bundle saved) {
@@ -1122,6 +1175,7 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < WB_IDS.length; i++) if (WB_IDS[i].equals(wb)) whiteBalance.setSelection(i);
         int rot = s.optInt("rotationOverride", -1);
         for (int i = 0; i < ROTATION_VALUES.length; i++) if (ROTATION_VALUES[i] == rot) rotationSpinner.setSelection(i);
+        if (rotateBtn != null) rotateBtn.setText(rot < 0 ? "↻ Auto" : ("↻ " + rot + "°"));
 
         torch.setChecked(s.optBoolean("torch"));
         torch.setEnabled(live && c.optBoolean("torch"));
@@ -1157,7 +1211,7 @@ public final class MainActivity extends Activity {
         }
 
         start.setEnabled(loaded && !starting);
-        start.setText(starting ? t("Starting…", "Indítás…") : live ? t("■ Stop video", "■ Adás leállítása") : t("▶ Start video", "▶ Élőkép indítása"));
+        start.setText(starting ? t("Starting…", "Indítás…") : live ? t("Stop video", "Adás leállítása") : t("Start video", "Élőkép indítása"));
         start.setBackground(box(live ? 0xff3b2323 : ACCENT, 8, live ? DANGER : 0));
         start.setTextColor(live ? 0xfffecaca : ACCENT_DARK);
 

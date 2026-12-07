@@ -14,10 +14,19 @@ function elevationCommand(directory,component,obsRoot,resultFile){
   return encode(`try { $p=Start-Process -FilePath "$PSHOME\\powershell.exe" -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-EncodedCommand',${quote(encode(inner))}) -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode } catch { [Console]::Error.WriteLine('Windows setup permission was cancelled or could not be requested.'); exit 1 }`);
 }
 function sameFile(a,b){try{return crypto.createHash('sha256').update(fs.readFileSync(a)).digest('hex')===crypto.createHash('sha256').update(fs.readFileSync(b)).digest('hex');}catch{return false;}}
+function peMajorVersion(filePath){
+  try{
+    const buf=fs.readFileSync(filePath);
+    const idx=buf.indexOf(Buffer.from([0xbd,0x04,0xef,0xfe]));
+    if(idx>=0&&idx+12<=buf.length)return buf.readUInt16LE(idx+10);
+  }catch{}
+  return 0;
+}
 class Components {
-  constructor(directory,{chooseObsRoot=async()=>null,run=exec}={}){
+  constructor(directory,{chooseObsRoot=async()=>null,run=exec,obsPluginsRoot}={}){
     this.directory=directory;this.chooseObsRoot=chooseObsRoot;this.run=run;
     this.obsRoot=path.join(process.env.ProgramFiles||'C:\\Program Files','obs-studio');
+    this.obsPluginsRoot=obsPluginsRoot||path.join(process.env.ProgramData||'C:\\ProgramData','obs-studio','plugins','droidvideo-obs');
     this.current={available:fs.existsSync(path.join(directory,'Install-Components.ps1')),cameraInstalled:false,obsInstalled:false};
     this.installing=false;
   }
@@ -26,7 +35,8 @@ class Components {
     try { const {stdout}=await this.run(path.join(process.env.SystemRoot||'C:\\Windows','System32','reg.exe'),['query',key,...(value?['/v',value]:['/ve']),'/reg:64'],{windowsHide:true,timeout:5000});return stdout.match(/REG_(?:EXPAND_)?SZ\s+(.+)/)?.[1]?.trim()||''; } catch {return '';}
   }
   async refresh(){
-    if(!fs.existsSync(path.join(this.obsRoot,'bin','64bit','obs64.exe'))){
+    const obsExe=()=>path.join(this.obsRoot,'bin','64bit','obs64.exe');
+    if(!fs.existsSync(obsExe())){
       const registered=await this.registry('HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OBS Studio','InstallLocation');
       if(registered&&fs.existsSync(path.join(registered,'bin','64bit','obs64.exe')))this.obsRoot=registered;
     }
@@ -35,9 +45,18 @@ class Components {
     // is not a reason to overwrite a compatible DLL loaded by a camera app.
     this.current.cameraInstalled=!!camera&&path.basename(camera).toLowerCase()==='droidvideo-camera.dll'&&fs.existsSync(camera);
     this.current.cameraUpdateAvailable=this.current.cameraInstalled&&!sameFile(camera,path.join(this.directory,'droidvideo-camera.dll'));
-    const installedObs=path.join(this.obsRoot,'obs-plugins','64bit','droidvideo-obs.dll');
-    this.current.obsPresent=fs.existsSync(installedObs);
-    this.current.obsInstalled=sameFile(path.join(this.obsRoot,'obs-plugins','64bit','droidvideo-obs.dll'),path.join(this.directory,'droidvideo-obs.dll'));
+
+    const obsMajor=peMajorVersion(obsExe())||33;
+    const bundledObs=path.join(this.directory,'droidvideo-obs.dll');
+    const modernObs=path.join(this.obsPluginsRoot,'droidvideo-obs.dll');
+    const legacyProgramDataObs=path.join(this.obsPluginsRoot,'bin','64bit','droidvideo-obs.dll');
+    const legacyProgramFilesObs=path.join(this.obsRoot,'obs-plugins','64bit','droidvideo-obs.dll');
+    const expectedObs=obsMajor>=33?modernObs:legacyProgramDataObs;
+    const otherProgramDataObs=obsMajor>=33?legacyProgramDataObs:modernObs;
+    const hasLegacy=fs.existsSync(legacyProgramFilesObs)||fs.existsSync(otherProgramDataObs);
+
+    this.current.obsPresent=fs.existsSync(expectedObs)||hasLegacy;
+    this.current.obsInstalled=sameFile(expectedObs,bundledObs)&&!hasLegacy;
     this.current.obsUpdateRequired=this.current.obsPresent&&!this.current.obsInstalled;
     this.current.microphoneInstalled=false;
     this.current.microphoneAvailable=false;
@@ -69,4 +88,4 @@ class Components {
     } finally {this.installing=false;if(temporary){const result=path.join(temporary,'error.txt');try{fs.unlinkSync(result);}catch{}try{fs.rmdirSync(temporary);}catch{}}}
   }
 }
-module.exports={Components,elevationCommand,sameFile};
+module.exports={Components,elevationCommand,sameFile,peMajorVersion};

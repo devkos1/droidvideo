@@ -109,7 +109,7 @@ final class ControlServer implements AutoCloseable {
                 response.put("error", e.getMessage() == null ? e.toString() : e.getMessage());
             }
             writeJson(socket, status, status == 200 ? "OK" : "Bad Request", response);
-        } catch (Exception ignored) { /* Disconnected/invalid clients cannot affect the camera. */ }
+        } catch (Exception e) { android.util.Log.w("DroidVideo", "Control client closed: " + e); }
     }
 
     public void close() {

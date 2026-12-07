@@ -12,6 +12,7 @@ const { MpegTsMuxer } = require('./lib/mpegts.cjs');
 const dgram=require('node:dgram');
 const {AudioOutput}=require('./lib/audio-output.cjs');
 const { parsePairing,pinnedSocket,pairWithPin,WifiDiscovery,wifiRequest,measureWifi } = require('./lib/wifi.cjs');
+const { IosCameraBridge } = require('./lib/ios-camera.cjs');
 
 function phoneRequest(port, endpoint, body = {}) {
   return new Promise((resolve, reject) => {
@@ -37,10 +38,11 @@ async function startServer(options = {}) {
   const shouldAutoCamera=()=>cameraPreferred===true||(cameraPreferred===null&&!!options.components?.status()?.cameraInstalled);
   const heartbeat=dgram.createSocket('udp4');
   let outputMonitor;
-  let previewEnabled=true;
+  let previewEnabled=true, pauseOnLock=true;
   const setPreview=enabled=>{previewEnabled=!!enabled;sendState();if(previewEnabled){for(const client of ws.clients){client.waitingKey=true;if(codecConfig&&client.readyState===WebSocket.OPEN)client.send(codecConfig);}keyFrame();}};
   let pair = null, transport = 'usb', networkTest = null, cameraCatalog = [];
-  const rpc = (port,endpoint,body) => pair ? (options.wifiRequest || wifiRequest)(pair,endpoint,body) : usbRpc(port,endpoint,body);
+  let ios;
+  const rpc = (port,endpoint,body) => transport === 'ios' ? ios.rpc(endpoint,body) : pair ? (options.wifiRequest || wifiRequest)(pair,endpoint,body) : usbRpc(port,endpoint,body);
   const token = crypto.randomBytes(24).toString('hex');
   let controlPort = null, videoPort = null, upstream = null, connected = false, serial = null;
   let codecConfig = null, lastStatus = null, closing = false, connecting = false, commandBusy = false;
@@ -51,7 +53,7 @@ async function startServer(options = {}) {
   // Coalesce them so a congested link is not flooded with large keyframes.
   let lastKeyFrame = 0, keyFrameTimer = null;
   const keyFrame = () => {
-    if (!controlPort || closing) return;
+    if ((!controlPort && transport !== 'ios') || !connected || closing) return;
     const wait = lastKeyFrame + 500 - Date.now();
     if (wait > 0) { keyFrameTimer ??= setTimeout(() => { keyFrameTimer = null; keyFrame(); }, wait); return; }
     lastKeyFrame = Date.now();
@@ -66,8 +68,51 @@ async function startServer(options = {}) {
   }
   heartbeat.on('message',(data,remote)=>{if(remote.address==='127.0.0.1'&&data.toString()==='DroidVideoDecoded1'){lastObs=Date.now();maintainOutput();}});
   const frameWs = new WebSocketServer({noServer:true,maxPayload:24*1024*1024,perMessageDeflate:false});
-  const state = () => ({previewEnabled,backgroundAvailable:!!options.enterBackground,components:options.components?.status()||{available:false},virtualCamera:{...virtual.status(),enabled:cameraRequested},microphone:audioOutput.status(),type:'status',connected,status:lastStatus,error:streamError,transport,networkTest});
-  const sendState = () => { for (const client of ws.clients) if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(state())); };
+  const state = () => ({previewEnabled,pauseOnLock,ios:ios?.info()||{active:false,ips:[],url:'',connected:false},backgroundAvailable:!!options.enterBackground,components:options.components?.status()||{available:false},virtualCamera:{...virtual.status(),enabled:cameraRequested},microphone:audioOutput.status(),type:'status',connected,status:lastStatus,error:streamError,transport,networkTest});
+  const sendState = () => {
+    const snap = state();
+    const text = JSON.stringify(snap);
+    for (const client of ws.clients) if (client.readyState === WebSocket.OPEN) client.send(text);
+    try { options.onStateChange?.(snap); } catch {}
+  };
+
+  ios = new IosCameraBridge({
+    publicDir: path.join(__dirname, 'public'),
+    port: options.iosPort ?? (options.port === 0 ? 0 : 27192),
+    onConnect: ({ peerIp, cameras, status }) => {
+      if (closing) return;
+      if (connected && transport !== 'ios') return;
+      connected = true;
+      transport = 'ios';
+      serial = peerIp;
+      cameraCatalog = cameras || [];
+      lastStatus = status;
+      streamError = '';
+      cameraRequested = shouldAutoCamera();
+      if (status?.phase === 'streaming' && cameraRequested) maintainOutput();
+      sendState();
+    },
+    onStatus: status => {
+      if (closing || !connected || transport !== 'ios') return;
+      lastStatus = status;
+      if (status.phase !== 'streaming' && status.phase !== 'starting') {
+        if (virtual.status().enabled) virtual.stop();
+        audioOutput.stop();
+        codecConfig = null;
+        for (const client of tcpClients) client.destroy();
+      } else if (status.phase === 'streaming') {
+        if (!cameraRequested && shouldAutoCamera()) cameraRequested = true;
+        if (cameraRequested && !virtual.status().enabled) maintainOutput();
+      }
+      sendState();
+    },
+    onPacket: pkt => {
+      if (!closing && connected && transport === 'ios') packetReceived(pkt);
+    },
+    onDisconnect: () => {
+      if (connected && transport === 'ios') disconnect().catch(() => {});
+    }
+  });
 
   function packetReceived({ flags, timestamp, data, packet }) {
     if(flags===3)audioOutput.packet(data,timestamp);
@@ -115,6 +160,7 @@ async function startServer(options = {}) {
     });
   }
   async function disconnect() {
+    const wasIos = transport === 'ios';
     cameraRequested=false;virtual.stop();virtual.reset();audioOutput.setEnabled(false);
     connected = false; clearTimeout(reconnectTimer); clearInterval(monitor); monitor = null;
     clearTimeout(keyFrameTimer); keyFrameTimer = null; lastKeyFrame = 0;
@@ -123,9 +169,40 @@ async function startServer(options = {}) {
     for (const client of tcpClients) client.destroy();
     for (const client of ws.clients) client.waitingKey = true;
     codecConfig = null; lastStatus = null;
-    if (port) await rpc(port, '/stop').catch(() => {});
+    if (wasIos) ios.disconnectClient();
+    else if (port) await rpc(port, '/stop').catch(() => {});
+    transport = 'usb';
     pair=null;networkTest=null;cameraCatalog=[];
     await adb.disconnect(); sendState();
+  }
+  async function stopStreamingOnLock() {
+    if (!pauseOnLock || !connected || !['streaming', 'starting'].includes(lastStatus?.phase)) return false;
+    try {
+      await rpc(controlPort, '/stop').catch(() => {});
+      if (lastStatus) lastStatus = { ...lastStatus, phase: 'idle' };
+      virtual.stop(); audioOutput.stop(); codecConfig = null;
+      for (const client of tcpClients) client.destroy();
+      streamError = 'Camera stopped automatically when Windows locked.';
+      sendState();
+      return true;
+    } catch { return false; }
+  }
+  async function toggleStream() {
+    if (!connected) return;
+    if (['streaming', 'starting'].includes(lastStatus?.phase)) {
+      await rpc(controlPort, '/stop').catch(() => {});
+      if (lastStatus) lastStatus = { ...lastStatus, phase: 'idle' };
+      virtual.stop(); audioOutput.stop(); codecConfig = null;
+      for (const client of tcpClients) client.destroy();
+      sendState();
+    } else {
+      const cam = cameraCatalog.find(c => Array.isArray(c.modes) && c.modes.length);
+      if (!cam) return;
+      const pref = ['1920x1080@60', '1920x1080@30', '1280x720@60', '1280x720@30'];
+      const best = pref.find(id => cam.modes.some(m => m.id === id)) || cam.modes[0].id;
+      await rpc(controlPort, '/start', { cameraId: cam.id, mode: best }).catch(() => {});
+      if (transport !== 'ios') await refreshStatus();
+    }
   }
   async function refreshStatus() {
     if (!connected) return;
@@ -169,7 +246,7 @@ async function startServer(options = {}) {
     let url;
     try { url = new URL(req.url, base); } catch { return json(400, { error: 'Invalid URL' }); }
     if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
-      return json(200, { token, obsSource:'DroidVideo Camera + Audio', version: '0.4.1', apkDownloadUrl: 'https://github.com/devkos1/droidvideo/releases/latest', hasBundledApk: fs.existsSync(apkFile) });
+      return json(200, { token, obsSource:'DroidVideo Camera + Audio', version: '0.5.0', apkDownloadUrl: 'https://github.com/devkos1/droidvideo/releases/latest', hasBundledApk: fs.existsSync(apkFile) });
     }
     if (url.pathname.startsWith('/api/')) {
       if (req.method !== 'POST' || req.headers['x-droidvideo-token'] !== token || (req.headers.origin && req.headers.origin !== base)) return json(403, { error: 'Invalid session' });
@@ -244,6 +321,10 @@ async function startServer(options = {}) {
           case '/setup-microphone': case '/microphone':
             throw new Error('The native DroidVideo microphone driver is not available yet. Phone audio in OBS does not need a microphone driver.');
           case '/preview': setPreview(body.enabled);value=state();break;
+          case '/lock-pause': pauseOnLock=!!body.enabled;sendState();value=state();break;
+          case '/ios-start': value=await ios.start();sendState();break;
+          case '/ios-stop': await ios.stop();if(connected&&transport==='ios')await disconnect();value=ios.info();sendState();break;
+          case '/ios-info': value=ios.info();break;
           case '/background':
             if(!options.enterBackground)throw new Error('Background mode is available in the Windows app.');
             setPreview(false);options.enterBackground();value=state();break;
@@ -330,9 +411,9 @@ async function startServer(options = {}) {
   heartbeat.on('error',e=>{streamError='OBS connection: '+e.message;sendState();});
   outputMonitor=setInterval(maintainOutput,500);
   return {
-    url: `http://127.0.0.1:${server.address().port}`, pipePath,setPreview,obsHeartbeatPort:heartbeat.address().port,
+    url: `http://127.0.0.1:${server.address().port}`, pipePath,setPreview,stopStreamingOnLock,toggleStream,obsHeartbeatPort:heartbeat.address().port,
     async close() {
-      closing = true;clearInterval(outputMonitor);heartbeat.close();discovery.close(); await disconnect();
+      closing = true;clearInterval(outputMonitor);heartbeat.close();discovery.close(); await ios.stop(); await disconnect();
       for (const client of ws.clients) client.terminate();
       for(const client of frameWs.clients)client.terminate();frameWs.close();
       ws.close(); server.closeAllConnections();

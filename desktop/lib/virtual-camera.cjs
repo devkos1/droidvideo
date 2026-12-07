@@ -32,7 +32,7 @@ class VirtualCamera {
   }
   reset(){this.waitingKey=true;this.signature='';this.config=null;this.inFlight=0;}
   encoded(flags,data,status){
-    if(flags===2){if(!this.config?.equals(data)){this.config=Buffer.from(data);this.waitingKey=true;}return;}
+    if(flags===2){this.config=Buffer.from(data);this.waitingKey=true;return;}
     const child=this.process;
     if(!child||this.mode!=='native-h264'||flags===3||!this.config)return;
     const {width:w,height:h,targetFps:fps,rotation=0}=status||{};

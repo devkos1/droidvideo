@@ -3,16 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>DroidVideo — Free Open-Source Android Webcam &amp; Mic for Windows &amp; OBS</title>
-  <meta name="description" content="Free, open-source DroidCam, Iriun, iVCam and Camo alternative. Turn any Android 7.0+ phone into a 4K30/1080p60 Windows webcam and microphone over USB or Wi-Fi. No watermark, no ads.">
+  <meta name="color-scheme" content="dark">
+  <title>DroidVideo — Free Open-Source Android &amp; iPhone Webcam for Windows &amp; OBS</title>
+  <meta name="description" content="Free, open-source DroidCam, Iriun, iVCam, Camo and MyCam alternative. Turn any Android 7.0+ phone or iPhone/iPad (no app) into a 4K30/1080p60 Windows webcam and microphone over USB, Wi-Fi or Hotspot. No watermark.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://devkos1.github.io/droidvideo/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="DroidVideo — Free Open-Source Android Webcam for Windows &amp; OBS">
-  <meta property="og:description" content="Turn any Android 7.0+ phone into a 4K30 or 1080p60 Windows webcam and microphone over USB or Wi-Fi. Free alternative to DroidCam, Iriun, iVCam and Camo. No watermark.">
+  <meta property="og:title" content="DroidVideo — Free Open-Source Phone Webcam &amp; Mic for Windows &amp; OBS">
+  <meta property="og:description" content="Turn any Android 7.0+ phone or iPhone/iPad into a 4K30/1080p60 Windows webcam and microphone over USB, Wi-Fi or Hotspot. Native OBS 33+ plugin and DirectShow virtual camera. No watermark.">
   <meta property="og:url" content="https://devkos1.github.io/droidvideo/">
   <meta property="og:image" content="https://devkos1.github.io/droidvideo/screenshots/studio.png">
-  <meta name="theme-color" content="#111316">
+  <meta name="theme-color" content="#0e1014">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <script type="application/ld+json">
   {
@@ -21,100 +22,292 @@
     "name": "DroidVideo",
     "url": "https://devkos1.github.io/droidvideo/",
     "downloadUrl": "https://github.com/devkos1/droidvideo/releases/latest",
-    "softwareVersion": "0.4.1",
-    "operatingSystem": "Android 7.0+, Windows 10/11 (64-bit)",
+    "softwareVersion": "0.5.0",
+    "operatingSystem": "Android 7.0+, iOS 16.4+ (Safari), Windows 10/11 (64-bit)",
     "applicationCategory": "MultimediaApplication",
-    "description": "Free, open-source Android webcam and microphone for Windows and OBS Studio over USB or Wi-Fi. Alternative to DroidCam, Iriun, iVCam and Camo with 4K30/1080p60 video, camera controls, and no watermark.",
+    "description": "Free, open-source Android and iPhone webcam and microphone for Windows and OBS Studio over USB, Wi-Fi, or Mobile Hotspot. Alternative to DroidCam, Iriun, iVCam, Camo and MyCam with 4K30/1080p60 video, camera controls, and no watermark.",
     "author": { "@type": "Person", "name": "devkos1", "url": "https://github.com/devkos1" },
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
   }
   </script>
   <style>
-    html { box-sizing: border-box; }
-    body, main, nav, header, section, article, footer, div, a, img, h1, h2, p, ol, ul, li { box-sizing: border-box; }
-    body { margin: 0; background: #111316; color: #f1f3f5; font: 16px/1.6 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
-    main { max-width: 980px; margin: 0 auto; padding: 28px 22px 64px; }
-    nav { display: flex; align-items: center; gap: 12px; }
-    nav img { width: 34px; height: 34px; }
-    nav a { margin-left: auto; }
+    :root {
+      color-scheme: dark;
+      --bg: #0e1014;
+      --surface: #15181f;
+      --border: #252a34;
+      --text: #f3f5f8;
+      --muted: #98a2b3;
+      --accent: #22c55e;
+      --accent-ink: #062010;
+    }
+    html { box-sizing: border-box; scroll-behavior: smooth; }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.6 "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+    main { max-width: 1040px; margin: 0 auto; padding: 24px 22px 72px; }
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 6px 0 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; font-size: 17px; }
+    .nav-links { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 14px; }
+    .nav-links a:hover { color: var(--text); }
     a { color: #86efac; text-underline-offset: 3px; }
-    header { padding: 48px 0 32px; max-width: 780px; }
-    .tag { color: #22c55e; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; }
-    h1 { font-size: clamp(32px, 5.5vw, 54px); line-height: 1.1; letter-spacing: -0.03em; margin: 12px 0 18px; }
-    h2 { font-size: 22px; line-height: 1.25; margin: 0 0 12px; }
-    p { color: #a1a9b4; margin: 0 0 14px; }
-    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 14px; }
-    .button { display: inline-block; padding: 11px 20px; border-radius: 8px; background: #22c55e; color: #071f10; text-decoration: none; font-weight: 650; }
-    .secondary { background: #1d2027; color: #f1f3f5; border: 1px solid #2e333e; }
-    .shot { width: 100%; height: auto; border-radius: 10px; border: 1px solid #2b2f38; display: block; margin: 24px 0 36px; }
-    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-    .card { border: 1px solid #2b2f38; border-radius: 10px; padding: 18px; background: #181a1f; }
-    .card h2 { font-size: 17px; }
-    .card p { font-size: 14.5px; margin: 0; }
-    section { margin: 40px 0; }
-    ol { padding-left: 20px; color: #d1d5db; }
-    li { margin: 8px 0; }
-    footer { border-top: 1px solid #2b2f38; padding-top: 20px; font-size: 14px; color: #969ea9; }
-    @media (max-width: 720px) { .cards { grid-template-columns: 1fr; } header { padding-top: 28px; } }
+
+    header { padding: 52px 0 28px; max-width: 820px; }
+    .eyebrow {
+      display: inline-block;
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-size: clamp(2rem, 1.35rem + 3vw, 3.5rem);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      margin: 0 0 18px;
+    }
+    h2 {
+      font-size: clamp(1.3rem, 1.1rem + 0.9vw, 1.75rem);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      margin: 0 0 12px;
+    }
+    h3 { font-size: 17px; line-height: 1.3; margin: 0 0 8px; }
+    p { color: var(--muted); margin: 0 0 14px; }
+    .lead { font-size: 18px; max-width: 68ch; }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 14px; }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 9px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      text-decoration: none;
+      font-weight: 650;
+      font-size: 15px;
+    }
+    .button:hover { background: #2bd368; }
+    .secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    .secondary:hover { border-color: #3a4252; background: #1b2029; }
+    .meta-note { font-size: 13.5px; color: var(--muted); }
+
+    .shot {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1280 / 820;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      display: block;
+      margin: 26px 0 48px;
+      background: #0b0d10;
+    }
+
+    section { margin: 56px 0; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      background: var(--surface);
+    }
+    .card p:last-child { margin-bottom: 0; font-size: 14.5px; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 640px; }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    th { color: var(--text); font-weight: 650; background: #12151b; }
+    tr:last-child td { border-bottom: 0; }
+    td:nth-child(2) { color: #bbf7d0; font-weight: 600; }
+
+    ol { padding-left: 20px; color: #d5dce6; margin: 10px 0 0; }
+    li { margin: 8px 0; font-size: 14.5px; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding-top: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    @media (max-width: 820px) {
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+      header { padding-top: 32px; }
+    }
   </style>
 </head>
 <body>
   <main>
     <nav aria-label="Main">
-      <img src="icon.svg" alt="DroidVideo icon">
-      <strong>DroidVideo</strong>
-      <a href="https://github.com/devkos1/droidvideo">GitHub ↗</a>
+      <a class="brand" href="./">
+        <img src="icon.svg" alt="" width="30" height="30">
+        <span>DroidVideo</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#compare">Compare</a>
+        <a href="#setup">Setup</a>
+        <a href="https://github.com/devkos1/droidvideo/blob/main/docs/SETUP.hu.md" lang="hu">Magyar</a>
+        <a href="https://github.com/devkos1/droidvideo">GitHub ↗</a>
+      </div>
     </nav>
 
     <header>
-      <span class="tag">Android 7.0+ · Windows 10/11 (64-bit) · Open source</span>
-      <h1>Turn any Android phone into a Windows webcam and mic.</h1>
-      <p>Free, open-source alternative to DroidCam, Iriun, iVCam and Camo. Stream up to 4K30 or 1080p60 video with 48 kHz microphone audio over USB or Wi-Fi — no watermark, no ads, no account.</p>
+      <span class="eyebrow">Android 7.0+ · iPhone &amp; iPad (no app) · Windows 10/11 · Open source</span>
+      <h1>Everything you need in a phone webcam. Nothing paywalled.</h1>
+      <p class="lead">Turn any Android phone or iPhone into a 4K30 or 1080p60 Windows webcam and 48 kHz microphone over USB, Wi-Fi, or Mobile Hotspot — with a native OBS Studio 33+ plugin and an auto-starting Windows virtual camera.</p>
       <div class="actions">
-        <a class="button" href="https://github.com/devkos1/droidvideo/releases/latest">Download v0.4.1 (free)</a>
-        <a class="button secondary" href="https://github.com/devkos1/droidvideo#readme">Read setup guide</a>
+        <a class="button" href="https://github.com/devkos1/droidvideo/releases/latest">Download v0.5.0 (free)</a>
+        <a class="button secondary" href="https://github.com/devkos1/droidvideo#readme">Read full docs</a>
       </div>
-      <p>One Windows EXE and one Android APK. Works on old spare phones too.</p>
+      <p class="meta-note">Portable Windows EXE (no kernel USB driver, ADB included) · Android APK · Zero-install iOS Safari mode.</p>
     </header>
 
-    <img class="shot" src="screenshots/studio.png" width="1280" height="820" alt="DroidVideo Windows app streaming 1080p60 video with live camera controls, audio meter, OBS Studio and virtual camera outputs">
+    <img class="shot" src="screenshots/studio.png" width="1280" height="820" alt="DroidVideo desktop app showing live 1080p60 video, audio VU meter, battery telemetry, OBS plugin and Windows virtual camera controls">
 
-    <div class="cards">
-      <article class="card">
-        <h2>Old &amp; new Android phones</h2>
-        <p>Runs on Android 7.0 and newer via Camera2. Includes Eco mode and a phone-preview toggle so spare phones stay cool on long calls or streams.</p>
-      </article>
-      <article class="card">
-        <h2>Video + microphone audio</h2>
-        <p>Hardware H.264 High Profile video plus 48 kHz AAC-LC phone audio (Voice noise reduction or raw Studio mode) with a native OBS Studio plugin and a DirectShow virtual camera.</p>
-      </article>
-      <article class="card">
-        <h2>Interactive setup</h2>
-        <p>Scan the QR code in the Windows app or install over USB in one click. The phone app walks you through permissions, USB debugging, or a 6-digit Wi-Fi pairing code.</p>
-      </article>
-    </div>
-
-    <section>
-      <h2>Up and running in four steps</h2>
-      <ol>
-        <li>Open <strong>DroidVideo-0.4.1-Windows.exe</strong> on your PC.</li>
-        <li>Install the Android app by scanning the QR code on screen, or plug in a USB cable and click <strong>Install phone app</strong>.</li>
-        <li>Follow the interactive setup checklist on the phone (permissions + USB debugging or Wi-Fi).</li>
-        <li>Click <strong>Connect &amp; Start</strong> on Windows. Install the bundled OBS plugin for <strong>DroidVideo Camera + Audio</strong>, or toggle <strong>Windows virtual camera</strong> for Zoom, Discord, Teams and browsers.</li>
-      </ol>
+    <section id="features">
+      <h2>Built for real daily use</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Android 7.0+ &amp; zero-install iOS</h3>
+          <p>Revive an old Android phone with Eco mode and software fallback, or scan a QR code on an iPhone / iPad in Safari without installing anything.</p>
+        </article>
+        <article class="card">
+          <h3>Video + 48 kHz phone mic</h3>
+          <p>Hardware H.264 High Profile up to 4K30/1080p60 with 48 kHz AAC-LC phone audio (Voice noise reduction or Studio mode) — or flip mic off for extra video headroom.</p>
+        </article>
+        <article class="card">
+          <h3>OBS 33+ plugin &amp; virtual camera</h3>
+          <p>Native OBS Studio source (installed in ProgramData with zero legacy warnings) plus a 64-bit DirectShow virtual camera that starts automatically for Zoom, Discord and Teams.</p>
+        </article>
+        <article class="card">
+          <h3>USB, Wi-Fi &amp; Mobile Hotspot</h3>
+          <p>Bundled ADB works out of the box over USB. Wireless mode auto-discovers phones on Wi-Fi or your phone's hotspot and pairs with a 6-digit TLS 1.2 code.</p>
+        </article>
+        <article class="card">
+          <h3>Full manual controls &amp; easy rotation</h3>
+          <p>Lens picker, zoom, exposure, tap-to-focus, white balance, OIS/EIS stabilization, mirror, torch, OLED dim mode, plus physical gravity-sensor rotation without Android Auto-Rotate.</p>
+        </article>
+        <article class="card">
+          <h3>Privacy by design</h3>
+          <p>100% local — no ads, no accounts, no cloud. Camera stops automatically when Windows locks (Win+L), with instant Stop/Start from the tray and phone notification.</p>
+        </article>
+      </div>
     </section>
 
-    <section>
-      <h2>Requirements &amp; privacy</h2>
-      <p>Requires Android 7.0+ and 64-bit Windows 10 or 11. OBS integration targets 64-bit OBS Studio 32.x. All video and audio stays on your USB cable or local Wi-Fi network — there are no cloud servers, accounts or telemetry.</p>
-      <p>Windows builds are currently unsigned; Android uses a development signature. See <a href="https://github.com/devkos1/droidvideo/blob/main/docs/TESTING.md">test results and known limits</a>.</p>
+    <section id="compare">
+      <h2>How DroidVideo compares</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>DroidVideo</th>
+              <th>MyCam</th>
+              <th>Plugcam</th>
+              <th>DroidCam / Iriun / Camo</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Price &amp; status</td>
+              <td>Free, open source, active</td>
+              <td>Archived (v1.8)</td>
+              <td>Free, open source</td>
+              <td>Freemium / paid tiers</td>
+            </tr>
+            <tr>
+              <td>Free resolution</td>
+              <td>Up to 4K30 / 1080p60, no watermark</td>
+              <td>Up to 4K</td>
+              <td>Up to 4K30 / 60</td>
+              <td>480p–720p or watermarked</td>
+            </tr>
+            <tr>
+              <td>Devices</td>
+              <td>Android 7.0+ &amp; iOS (no app)</td>
+              <td>Android &amp; iOS (no app)</td>
+              <td>Android 12+ only</td>
+              <td>Android &amp; iOS (app required)</td>
+            </tr>
+            <tr>
+              <td>Phone microphone</td>
+              <td>48 kHz AAC in OBS</td>
+              <td>No audio</td>
+              <td>No audio</td>
+              <td>Yes (paid on Camo)</td>
+            </tr>
+            <tr>
+              <td>Native OBS 33+ plugin</td>
+              <td>Yes (video + audio)</td>
+              <td>No</td>
+              <td>No</td>
+              <td>DroidCam separate / No</td>
+            </tr>
+            <tr>
+              <td>Windows setup</td>
+              <td>Portable EXE, no kernel USB driver</td>
+              <td>Installer + UsbDk driver</td>
+              <td>Portable EXE</td>
+              <td>Installers</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="setup">
+      <h2>Up and running in a minute</h2>
+      <div class="grid-2">
+        <article class="card">
+          <h3>Android (USB, Wi-Fi or Hotspot)</h3>
+          <ol>
+            <li>Open <strong>DroidVideo-0.5.0-Windows.exe</strong> on your PC.</li>
+            <li>Scan the QR code to install <strong>DroidVideo-0.5.0-Android.apk</strong> — or plug in USB and click <strong>Install phone app</strong>.</li>
+            <li>Follow the interactive phone checklist (permissions + USB debugging or 6-digit Wi-Fi code).</li>
+            <li>Click <strong>Connect &amp; Start</strong> on Windows.</li>
+          </ol>
+        </article>
+        <article class="card">
+          <h3>iPhone / iPad (no app needed)</h3>
+          <ol>
+            <li>Open <strong>DroidVideo-0.5.0-Windows.exe</strong> and switch Step 1 to <strong>iPhone / iPad (no app)</strong>.</li>
+            <li>Scan the QR code with the iPhone Camera app (iOS 16.4+ Safari on the same Wi-Fi or hotspot).</li>
+            <li>First time only: tap <strong>Show Details → visit this website</strong>.</li>
+            <li>Allow camera access and tap <strong>Start camera</strong>.</li>
+          </ol>
+        </article>
+      </div>
     </section>
 
     <footer>
-      Made by <a href="https://github.com/devkos1">devkos1</a> ·
-      <a href="https://github.com/devkos1/droidvideo">Source code</a> ·
-      <a href="https://github.com/devkos1/droidvideo/issues">Report an issue</a> ·
-      <a href="https://github.com/devkos1/droidvideo/blob/main/docs/SETUP.hu.md" lang="hu">Magyar útmutató</a>
+      <span>Made by <a href="https://github.com/devkos1">devkos1</a> · MIT + GPL/LGPL native components</span>
+      <span>
+        <a href="https://github.com/devkos1/droidvideo">Source</a> ·
+        <a href="https://github.com/devkos1/droidvideo/blob/main/docs/TESTING.md">Verification</a> ·
+        <a href="https://github.com/devkos1/droidvideo/issues">Issues</a> ·
+        <a href="https://github.com/devkos1/droidvideo/blob/main/docs/SETUP.hu.md" lang="hu">Magyar útmutató</a>
+      </span>
     </footer>
   </main>
 </body>
