@@ -11,9 +11,16 @@ export class CameraPlayer {
     this.onVideoFrame = onVideoFrame;
     this.rotation = 0;
     this.mirror = false;
+    this.focusPeaking = false;
     this.waitingKey = true;
     this.closed = false;
     this.config = null;
+    this.peakSrc = document.createElement('canvas');
+    this.peakSrcCtx = this.peakSrc.getContext('2d', { willReadFrequently: true, alpha: false });
+    this.peakMask = document.createElement('canvas');
+    this.peakMaskCtx = this.peakMask.getContext('2d');
+    this.peakLuma = null;
+    this.peakOutData = null;
     if (!('VideoDecoder' in window)) {
       onError(t('This browser does not support WebCodecs preview. Use the Windows app.', 'Ez a böngésző nem támogatja a WebCodecs előnézetet. Használd a Windows alkalmazást.'));
       return;
@@ -78,6 +85,46 @@ export class CameraPlayer {
     this.makeDecoder();
   }
 
+  setFocusPeaking(enabled) {
+    this.focusPeaking = !!enabled;
+  }
+
+  drawFocusPeaking(w, h) {
+    const pw = Math.min(360, w);
+    const ph = Math.max(90, Math.round(pw * h / Math.max(1, w)));
+    if (this.peakSrc.width !== pw || this.peakSrc.height !== ph) {
+      this.peakSrc.width = pw;
+      this.peakSrc.height = ph;
+      this.peakMask.width = pw;
+      this.peakMask.height = ph;
+      this.peakLuma = new Uint8Array(pw * ph);
+      this.peakOutData = this.peakMaskCtx.createImageData(pw, ph);
+    }
+    this.peakSrcCtx.drawImage(this.canvas, 0, 0, pw, ph);
+    const src = this.peakSrcCtx.getImageData(0, 0, pw, ph).data;
+    const luma = this.peakLuma;
+    const total = pw * ph;
+    for (let i = 0, p = 0; i < total; i++, p += 4) {
+      luma[i] = (src[p] * 77 + src[p + 1] * 150 + src[p + 2] * 29) >> 8;
+    }
+    const out32 = new Uint32Array(this.peakOutData.data.buffer);
+    out32.fill(0);
+    // High-frequency Laplacian peaking highlights only crisp in-focus edges in bright green.
+    for (let y = 1; y < ph - 1; y++) {
+      const row = y * pw;
+      for (let x = 1; x < pw - 1; x++) {
+        const idx = row + x;
+        const lap = Math.abs((luma[idx] << 2) - luma[idx - 1] - luma[idx + 1] - luma[idx - pw] - luma[idx + pw]);
+        if (lap > 36) out32[idx] = 0xeb66ff22; // RGBA: (34, 255, 102, 235)
+      }
+    }
+    this.peakMaskCtx.putImageData(this.peakOutData, 0, 0);
+    this.context.save();
+    this.context.imageSmoothingEnabled = false;
+    this.context.drawImage(this.peakMask, 0, 0, w, h);
+    this.context.restore();
+  }
+
   makeDecoder() {
     this.closeDecoder();
     this.decoder = new VideoDecoder({
@@ -101,6 +148,7 @@ export class CameraPlayer {
             this.context.rotate(this.rotation * Math.PI / 180);
             this.context.drawImage(frame, -dw / 2, -dh / 2, dw, dh);
             this.context.restore();
+            if (this.focusPeaking) this.drawFocusPeaking(w, h);
           }
           this.onFrame();
         } finally { frame.close(); }

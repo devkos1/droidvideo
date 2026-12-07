@@ -511,6 +511,8 @@
     align-items: start;
   }
   .stage-col {
+    position: sticky;
+    inset-block-start: 16px;
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -523,6 +525,7 @@
     position: relative;
     background: #0b0c0f;
     aspect-ratio: 16 / 9;
+    max-block-size: calc(100dvh - 150px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -727,6 +730,64 @@
     cursor: pointer;
   }
 
+  /* Collapsible Pro camera drawer */
+  .pro-details {
+    margin-block-start: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+  }
+  .pro-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text);
+    list-style: none;
+    user-select: none;
+  }
+  .pro-summary::-webkit-details-marker { display: none; }
+  .pro-summary::before {
+    content: "▸";
+    color: var(--muted);
+    margin-inline-end: 2px;
+    transition: transform 120ms ease;
+  }
+  .pro-details[open] > .pro-summary::before {
+    content: "▾";
+    color: var(--accent);
+  }
+  .pro-summary > span:first-child { flex: 1; }
+  .pro-badge {
+    font-size: 11px;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    padding: 1px 6px;
+    border-radius: 5px;
+  }
+  .pro-body {
+    padding: 8px 10px 10px;
+    border-block-start: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pro-actions {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    margin-block-end: 4px;
+  }
+  .pro-body .muted-text {
+    font-size: 11.5px;
+    margin-block-start: 2px;
+  }
+
   /* Native switch + clean Chromium fallback */
   input[type="checkbox"].toggle {
     appearance: none;
@@ -845,10 +906,19 @@
 }
 
 @media (max-width: 980px) {
-  .steps-grid, .studio-grid, .outputs-row {
+  .steps-grid, .outputs-row {
     grid-template-columns: 1fr;
   }
   .qr-row {
     flex-direction: column;
+  }
+}
+
+@media (max-width: 860px) {
+  .studio-grid {
+    grid-template-columns: 1fr;
+  }
+  .stage-col {
+    position: static;
   }
 }

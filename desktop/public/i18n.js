@@ -1,7 +1,5 @@
 const saved = localStorage.getItem('language');
-let language = saved === 'hu' || saved === 'en'
-  ? saved
-  : (navigator.language?.toLowerCase().startsWith('hu') ? 'hu' : 'en');
+let language = saved === 'hu' ? 'hu' : 'en';
 
 export const t = (en, hu) => language === 'hu' ? hu : en;
 export const currentLanguage = () => language;

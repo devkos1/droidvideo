@@ -289,6 +289,65 @@
             <label for="torch" data-hu="Vaku / lámpa">Torch</label>
             <input id="torch" class="toggle" type="checkbox" switch>
           </div>
+
+          <details id="proDetails" class="pro-details">
+            <summary class="pro-summary">
+              <span data-hu="Pro mód · Fókusz és expozíció">Pro mode · Focus &amp; Exposure</span>
+              <span id="proBadge" class="pro-badge mono">AF</span>
+            </summary>
+            <div class="pro-body">
+              <div class="pro-actions">
+                <button type="button" id="lockAllBtn" class="btn primary small" data-hu="Mindet rögzít">Lock all</button>
+                <button type="button" id="resetAutoBtn" class="btn subtle small" data-hu="Vissza Auto">Reset Auto</button>
+              </div>
+
+              <div class="range-head">
+                <label for="focusDistance" data-hu="Manuális fókusz (∞ → Makró)">Manual focus (∞ → Macro)</label>
+                <output id="focusDistanceValue">Auto</output>
+              </div>
+              <input id="focusDistance" type="range" min="0" max="10" step="0.05" value="0">
+
+              <div class="toggle-row">
+                <label for="focusPeaking" data-hu="Fókusz-kiemelés (zöld pontok)">Focus peaking (green dots)</label>
+                <input id="focusPeaking" class="toggle" type="checkbox" switch checked>
+              </div>
+
+              <div class="toggle-row">
+                <label for="aeLock" data-hu="Expozíció rögzítése (AE-zár)">Lock exposure (AE Lock)</label>
+                <input id="aeLock" class="toggle" type="checkbox" switch>
+              </div>
+              <div class="toggle-row">
+                <label for="awbLock" data-hu="Fehéregyensúly rögzítése (WB-zár)">Lock white balance (AWB Lock)</label>
+                <input id="awbLock" class="toggle" type="checkbox" switch>
+              </div>
+              <div class="toggle-row">
+                <label for="manualExposure" data-hu="Manuális ISO és zársebesség">Manual ISO &amp; shutter</label>
+                <input id="manualExposure" class="toggle" type="checkbox" switch>
+              </div>
+
+              <div class="range-head">
+                <label for="isoRange">ISO</label>
+                <output id="isoValue">Auto</output>
+              </div>
+              <input id="isoRange" type="range" min="50" max="3200" step="10" value="100">
+
+              <label for="shutterSelect" data-hu="Zársebesség">Shutter speed</label>
+              <select id="shutterSelect">
+                <option value="1000000">1/1000 s</option>
+                <option value="2000000">1/500 s</option>
+                <option value="4000000">1/250 s</option>
+                <option value="8000000">1/125 s</option>
+                <option value="10000000">1/100 s (50 Hz)</option>
+                <option value="16666667">1/60 s (60 Hz)</option>
+                <option value="20000000">1/50 s (50 Hz)</option>
+                <option value="33333333" selected>1/30 s</option>
+                <option value="40000000">1/25 s</option>
+                <option value="66666667">1/15 s</option>
+                <option value="100000000">1/10 s</option>
+              </select>
+              <p id="proHint" class="muted-text" data-hu="Rögzítsd a fókuszt, az expozíciót és a fehéregyensúlyt az egyenletes, villogásmentes képhez. A zöld pontok csak az előnézeten látszanak.">Lock focus, exposure and white balance for consistent framing. Green focus peaking only appears on the preview.</p>
+            </div>
+          </details>
         </div>
 
         <div class="ctrl-group">
@@ -321,7 +380,7 @@
   </main>
 
   <footer class="footer">
-    <span data-hu="DroidVideo 0.5.0 · A kép és hang helyben marad, felhő nélkül.">DroidVideo 0.5.0 · Video and audio stay local. No cloud.</span>
+    <span data-hu="DroidVideo 0.5.1 · A kép és hang helyben marad, felhő nélkül.">DroidVideo 0.5.1 · Video and audio stay local. No cloud.</span>
     <button type="button" id="licenses" class="link-btn" data-hu="Licencek és forráskód">Licenses &amp; source</button>
   </footer>
 

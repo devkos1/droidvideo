@@ -50,6 +50,17 @@ final class CameraEngine implements AutoCloseable {
     private boolean videoOnlyMode = false;
     private int rotationOverride = -1; // -1 = auto, or 0/90/180/270
     private float zoom = 1;
+    // Pro manual camera controls + live CaptureResult readback
+    private boolean manualFocusActive = false;
+    private float manualFocusDistance = 0f;
+    private boolean manualExposureActive = false;
+    private int manualIso = 0;
+    private long manualShutterNs = 0L;
+    private boolean aeLock = false;
+    private boolean awbLock = false;
+    private volatile float liveFocusDistance = 0f;
+    private volatile int liveIso = 0;
+    private volatile long liveShutterNs = 0L;
     private int generation, rotation;
     private long frames, bytes, startNs;
     private int width, height, fps, bitrate;
@@ -339,6 +350,21 @@ final class CameraEngine implements AutoCloseable {
             Range<Integer> exposure = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
             int[] af = c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
             boolean focus = af != null && Arrays.stream(af).anyMatch(v -> v == CaptureRequest.CONTROL_AF_MODE_AUTO);
+            boolean afOff = af != null && Arrays.stream(af).anyMatch(v -> v == CaptureRequest.CONTROL_AF_MODE_OFF);
+            float minFocusDist = Optional.ofNullable(c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)).orElse(0f);
+            boolean manualFocusSupported = afOff && minFocusDist > 0f;
+            int[] caps = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+            boolean hasManualSensor = caps != null && Arrays.stream(caps).anyMatch(v -> v == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR);
+            int[] aeModes = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES);
+            boolean aeOff = aeModes != null && Arrays.stream(aeModes).anyMatch(v -> v == CaptureRequest.CONTROL_AE_MODE_OFF);
+            Range<Integer> isoRange = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
+            Range<Long> shutterRange = c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE);
+            // Many LIMITED mid-range/budget phones support CONTROL_AE_MODE_OFF + ISO/shutter without advertising MANUAL_SENSOR.
+            boolean manualExposureSupported = (hasManualSensor || aeOff) && isoRange != null && shutterRange != null;
+            boolean aeLockSupported = Boolean.TRUE.equals(c.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE));
+            boolean awbLockSupported = Boolean.TRUE.equals(c.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE));
+            Integer focusCal = c.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION);
+            boolean focusCalibrated = focusCal != null && focusCal != CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED;
             result.put(new JSONObject()
                 .put("id", id)
                 .put("label", label + " [" + id + "]")
@@ -346,6 +372,16 @@ final class CameraEngine implements AutoCloseable {
                 .put("modes", modes)
                 .put("minZoom", minZoom).put("maxZoom", maxZoom)
                 .put("focus", focus)
+                .put("manualFocus", manualFocusSupported)
+                .put("minFocusDistance", minFocusDist)
+                .put("focusCalibrated", focusCalibrated)
+                .put("manualExposure", manualExposureSupported)
+                .put("isoMin", isoRange == null ? 0 : isoRange.getLower())
+                .put("isoMax", isoRange == null ? 0 : isoRange.getUpper())
+                .put("shutterMinNs", shutterRange == null ? 0L : shutterRange.getLower())
+                .put("shutterMaxNs", shutterRange == null ? 0L : Math.min(shutterRange.getUpper(), 100_000_000L))
+                .put("aeLockSupported", aeLockSupported)
+                .put("awbLockSupported", awbLockSupported)
                 .put("torch", Boolean.TRUE.equals(c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)))
                 .put("stabilization", supportsStabilization(c))
                 .put("whiteBalances", supportedWhiteBalances(c))
@@ -593,6 +629,10 @@ final class CameraEngine implements AutoCloseable {
                     && (duration > 0 ? 1e9 / duration + .5 >= fps : fps <= 30)
                     && (best == null || s.getWidth() > best.getWidth())) best = s;
             }
+            // Fallback for older 4:3 or non-standard preview aspect ratios.
+            if (best == null && sizes != null) for (Size s : sizes) {
+                if (s.getWidth() <= 1280 && s.getHeight() <= 720 && (best == null || s.getWidth() * s.getHeight() > best.getWidth() * best.getHeight())) best = s;
+            }
             if (best != null && preview.getSurfaceTexture() != null) {
                 preview.getSurfaceTexture().setDefaultBufferSize(best.getWidth(), best.getHeight());
                 previewWidth = best.getWidth();
@@ -614,6 +654,14 @@ final class CameraEngine implements AutoCloseable {
             copySetting(previous, CaptureRequest.FLASH_MODE);
             copySetting(previous, CaptureRequest.CONTROL_AF_MODE);
             copySetting(previous, CaptureRequest.CONTROL_AF_REGIONS);
+            copySetting(previous, CaptureRequest.LENS_FOCUS_DISTANCE);
+            copySetting(previous, CaptureRequest.CONTROL_AE_MODE);
+            copySetting(previous, CaptureRequest.SENSOR_SENSITIVITY);
+            copySetting(previous, CaptureRequest.SENSOR_EXPOSURE_TIME);
+            copySetting(previous, CaptureRequest.CONTROL_AE_LOCK);
+            copySetting(previous, CaptureRequest.CONTROL_AWB_LOCK);
+        } else {
+            applyProOverrides();
         }
         CameraCaptureSession.StateCallback callback = new CameraCaptureSession.StateCallback() {
             public void onConfigured(CameraCaptureSession s) {
@@ -673,8 +721,77 @@ final class CameraEngine implements AutoCloseable {
         request.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
     }
 
+    private final CameraCaptureSession.CaptureCallback telemetryCallback = new CameraCaptureSession.CaptureCallback() {
+        public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest req, TotalCaptureResult result) {
+            Float fd = result.get(CaptureResult.LENS_FOCUS_DISTANCE);
+            if (fd != null && Float.isFinite(fd)) liveFocusDistance = fd;
+            Integer iso = result.get(CaptureResult.SENSOR_SENSITIVITY);
+            if (iso != null && iso > 0) liveIso = iso;
+            Long exp = result.get(CaptureResult.SENSOR_EXPOSURE_TIME);
+            if (exp != null && exp > 0) liveShutterNs = exp;
+        }
+    };
+
+    private boolean supportsManualFocus() {
+        if (characteristics == null) return false;
+        int[] af = characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+        boolean afOff = af != null && Arrays.stream(af).anyMatch(v -> v == CaptureRequest.CONTROL_AF_MODE_OFF);
+        float minDist = Optional.ofNullable(characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)).orElse(0f);
+        return afOff && minDist > 0f;
+    }
+
+    private boolean supportsManualExposure() {
+        if (characteristics == null) return false;
+        int[] caps = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+        boolean hasManual = caps != null && Arrays.stream(caps).anyMatch(v -> v == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR);
+        int[] aeModes = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES);
+        boolean aeOff = aeModes != null && Arrays.stream(aeModes).anyMatch(v -> v == CaptureRequest.CONTROL_AE_MODE_OFF);
+        return (hasManual || aeOff)
+            && characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) != null
+            && characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE) != null;
+    }
+
+    private void applyProOverrides() {
+        if (request == null || characteristics == null) return;
+        if (manualFocusActive && supportsManualFocus()) {
+            float maxD = Optional.ofNullable(characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)).orElse(0f);
+            manualFocusDistance = Math.max(0f, Math.min(maxD, manualFocusDistance));
+            request.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+            request.set(CaptureRequest.CONTROL_AF_REGIONS, null);
+            request.set(CaptureRequest.LENS_FOCUS_DISTANCE, manualFocusDistance);
+        }
+        if (manualExposureActive && supportsManualExposure()) {
+            Range<Integer> isoRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
+            Range<Long> expRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE);
+            int fallbackIso = isoRange.clamp(Math.min(400, Math.max(isoRange.getLower(), 200)));
+            int targetIso = manualIso > 0 ? manualIso : (liveIso > 0 ? liveIso : fallbackIso);
+            long maxExp = Math.min(expRange.getUpper(), 100_000_000L);
+            long defaultExp = liveShutterNs > 0 ? liveShutterNs : (1_000_000_000L / Math.max(24, fps));
+            long targetExp = manualShutterNs > 0 ? manualShutterNs : defaultExp;
+            manualIso = isoRange.clamp(targetIso);
+            manualShutterNs = Math.max(expRange.getLower(), Math.min(maxExp, targetExp));
+            request.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
+            request.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
+            request.set(CaptureRequest.CONTROL_AE_LOCK, false);
+            request.set(CaptureRequest.SENSOR_SENSITIVITY, manualIso);
+            request.set(CaptureRequest.SENSOR_EXPOSURE_TIME, manualShutterNs);
+            Long maxDur = characteristics.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION);
+            long frameDur = Math.max(manualShutterNs, 1_000_000_000L / Math.max(15, fps));
+            if (maxDur != null && maxDur > 0) frameDur = Math.min(frameDur, maxDur);
+            try { request.set(CaptureRequest.SENSOR_FRAME_DURATION, frameDur); } catch (Exception ignored) {}
+        } else {
+            request.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
+            if (Boolean.TRUE.equals(characteristics.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE))) {
+                request.set(CaptureRequest.CONTROL_AE_LOCK, aeLock);
+            }
+        }
+        if (Boolean.TRUE.equals(characteristics.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE))) {
+            request.set(CaptureRequest.CONTROL_AWB_LOCK, awbLock);
+        }
+    }
+
     private void repeat() throws CameraAccessException {
-        session.setRepeatingRequest(request.build(), null, handler);
+        session.setRepeatingRequest(request.build(), telemetryCallback, handler);
     }
 
     private void control(JSONObject body) throws Exception {
@@ -717,7 +834,9 @@ final class CameraEngine implements AutoCloseable {
             whiteBalance = body.getString("whiteBalance");
         }
 
-        boolean hasLiveOnly = body.has("zoom") || body.has("exposure") || body.has("torch") || body.has("autofocus") || body.has("focusX");
+        boolean hasLiveOnly = body.has("zoom") || body.has("exposure") || body.has("torch") || body.has("autofocus") || body.has("focusX")
+            || body.has("focusDistance") || body.has("manualExposure") || body.has("iso") || body.has("shutterNs")
+            || body.has("aeLock") || body.has("awbLock") || body.has("lockAll");
         if (!phase.equals("streaming") || request == null || session == null) {
             if (hasLiveOnly) throw new IllegalStateException(UiText.choose(activity, "Start video first.", "Először indítsd el az élőképet."));
             return;
@@ -754,11 +873,104 @@ final class CameraEngine implements AutoCloseable {
             request.set(CaptureRequest.FLASH_MODE, body.getBoolean("torch") ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
         }
         if (body.optBoolean("autofocus", false)) {
+            manualFocusActive = false;
             setContinuousFocus();
             request.set(CaptureRequest.CONTROL_AF_REGIONS, null);
         }
+        if (body.has("focusDistance")) {
+            double fd = body.getDouble("focusDistance");
+            if (!Double.isFinite(fd)) throw new IllegalArgumentException(UiText.choose(activity, "Invalid focus distance", "Érvénytelen fókusztávolság"));
+            if (fd < 0) {
+                manualFocusActive = false;
+                setContinuousFocus();
+                request.set(CaptureRequest.CONTROL_AF_REGIONS, null);
+            } else {
+                if (!supportsManualFocus()) {
+                    throw new IllegalArgumentException(UiText.choose(activity, "This lens does not support manual focus.", "Ez az objektív nem támogatja a manuális fókuszt."));
+                }
+                manualFocusActive = true;
+                manualFocusDistance = (float) fd;
+                applyProOverrides();
+            }
+        }
+        if (body.has("manualExposure")) {
+            boolean wantManual = body.getBoolean("manualExposure");
+            if (wantManual && !supportsManualExposure()) {
+                throw new IllegalArgumentException(UiText.choose(activity, "This lens does not support manual ISO/shutter.", "Ez az objektív nem támogatja a manuális ISO/zársebességet."));
+            }
+            manualExposureActive = wantManual;
+            if (wantManual) {
+                if (manualIso <= 0) manualIso = liveIso;
+                if (manualShutterNs <= 0) manualShutterNs = liveShutterNs;
+            }
+            applyProOverrides();
+        }
+        if (body.has("iso")) {
+            if (!supportsManualExposure()) throw new IllegalArgumentException(UiText.choose(activity, "Manual ISO not supported on this lens.", "A manuális ISO nem támogatott ezen az objektíven."));
+            manualExposureActive = true;
+            manualIso = body.getInt("iso");
+            if (manualShutterNs <= 0) manualShutterNs = liveShutterNs;
+            applyProOverrides();
+        }
+        if (body.has("shutterNs")) {
+            if (!supportsManualExposure()) throw new IllegalArgumentException(UiText.choose(activity, "Manual shutter not supported on this lens.", "A manuális zársebesség nem támogatott ezen az objektíven."));
+            manualExposureActive = true;
+            manualShutterNs = body.getLong("shutterNs");
+            if (manualIso <= 0) manualIso = liveIso;
+            applyProOverrides();
+        }
+        if (body.has("aeLock")) {
+            aeLock = body.getBoolean("aeLock");
+            if (aeLock) manualExposureActive = false;
+            applyProOverrides();
+        }
+        if (body.has("awbLock")) {
+            awbLock = body.getBoolean("awbLock");
+            applyProOverrides();
+        }
+        if (body.has("lockAll")) {
+            boolean lock = body.getBoolean("lockAll");
+            if (lock) {
+                if (supportsManualFocus()) {
+                    manualFocusActive = true;
+                    manualFocusDistance = liveFocusDistance;
+                } else {
+                    // Fallback for LEGACY/LIMITED phones without LENS_FOCUS_DISTANCE: lock autofocus with AF_MODE_AUTO.
+                    int[] af = characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+                    if (af != null && Arrays.stream(af).anyMatch(v -> v == CaptureRequest.CONTROL_AF_MODE_AUTO)) {
+                        request.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO);
+                        request.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START);
+                        try { session.capture(request.build(), null, handler); } catch (Exception ignored) {}
+                        request.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
+                    }
+                }
+                if (supportsManualExposure()) {
+                    manualExposureActive = true;
+                    manualIso = liveIso;
+                    manualShutterNs = liveShutterNs;
+                    aeLock = false;
+                } else if (Boolean.TRUE.equals(characteristics.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE))) {
+                    aeLock = true;
+                }
+                if (Boolean.TRUE.equals(characteristics.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE))) {
+                    awbLock = true;
+                }
+                applyProOverrides();
+            } else {
+                manualFocusActive = false;
+                manualExposureActive = false;
+                aeLock = false;
+                awbLock = false;
+                setContinuousFocus();
+                request.set(CaptureRequest.CONTROL_AF_REGIONS, null);
+                Range<Integer> expComp = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
+                if (expComp != null) request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, 0);
+                applyProOverrides();
+            }
+        }
         repeat();
         if (body.has("focusX")) {
+            manualFocusActive = false;
             int[] af = characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
             if (af == null || Arrays.stream(af).noneMatch(v -> v == CaptureRequest.CONTROL_AF_MODE_AUTO)) {
                 throw new IllegalArgumentException(UiText.choose(activity, "This lens has fixed focus.", "Ez az objektív fix fókuszú."));
@@ -869,7 +1081,14 @@ final class CameraEngine implements AutoCloseable {
             .put("zoom", zoom)
             .put("exposure", request == null ? 0 : Optional.ofNullable(request.get(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION)).orElse(0))
             .put("torch", request != null && Objects.equals(request.get(CaptureRequest.FLASH_MODE), CaptureRequest.FLASH_MODE_TORCH))
-            .put("autofocus", request == null || !Objects.equals(request.get(CaptureRequest.CONTROL_AF_MODE), CaptureRequest.CONTROL_AF_MODE_AUTO))
+            .put("autofocus", !manualFocusActive && (request == null || !Objects.equals(request.get(CaptureRequest.CONTROL_AF_MODE), CaptureRequest.CONTROL_AF_MODE_AUTO)))
+            .put("manualFocus", manualFocusActive)
+            .put("focusDistance", manualFocusActive ? manualFocusDistance : liveFocusDistance)
+            .put("manualExposure", manualExposureActive)
+            .put("iso", manualExposureActive ? manualIso : liveIso)
+            .put("shutterNs", manualExposureActive ? manualShutterNs : liveShutterNs)
+            .put("aeLock", aeLock)
+            .put("awbLock", awbLock)
             .put("frames", frames)
             .put("measuredFps", phase.equals("streaming") && elapsed > 0 ? frames / elapsed : 0)
             .put("mbps", phase.equals("streaming") && elapsed > 0 ? bytes * 8 / elapsed / 1e6 : 0)
@@ -893,6 +1112,15 @@ final class CameraEngine implements AutoCloseable {
         stopEncoder();
         if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
         request = null;
+        manualFocusActive = false;
+        manualExposureActive = false;
+        aeLock = false;
+        awbLock = false;
+        manualIso = 0;
+        manualShutterNs = 0L;
+        liveFocusDistance = 0f;
+        liveIso = 0;
+        liveShutterNs = 0L;
         phase = "idle";
         frames = 0;
         bytes = 0;

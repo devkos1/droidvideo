@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const token = params.get('t') || '';
 
-let lang = (localStorage.getItem('dv_ios_lang') || (navigator.language?.toLowerCase().startsWith('hu') ? 'hu' : 'en')) === 'hu' ? 'hu' : 'en';
+let lang = localStorage.getItem('dv_ios_lang') === 'hu' ? 'hu' : 'en';
 const t = (en, hu) => (lang === 'hu' ? hu : en);
 
 function applyLanguage() {
@@ -257,6 +257,18 @@ function updateTrackCapabilities() {
     entry.minZoom = zoomOk ? caps.zoom.min : 1;
     entry.maxZoom = zoomOk ? caps.zoom.max : 1;
     entry.torch = torchOk;
+    const focusModes = Array.isArray(caps.focusMode) ? caps.focusMode : [];
+    const expModes = Array.isArray(caps.exposureMode) ? caps.exposureMode : [];
+    const wbModes = Array.isArray(caps.whiteBalanceMode) ? caps.whiteBalanceMode : [];
+    entry.focus = focusModes.includes('continuous') || focusModes.includes('single-shot');
+    entry.manualFocus = focusModes.includes('manual') && caps.focusDistance && caps.focusDistance.max > caps.focusDistance.min;
+    entry.minFocusDistance = entry.manualFocus ? caps.focusDistance.max : 0;
+    entry.focusCalibrated = false;
+    entry.manualExposure = expModes.includes('manual') && !!caps.iso && caps.iso.max > caps.iso.min;
+    entry.isoMin = caps.iso ? caps.iso.min : 0;
+    entry.isoMax = caps.iso ? caps.iso.max : 0;
+    entry.aeLockSupported = expModes.includes('manual');
+    entry.awbLockSupported = wbModes.includes('manual');
   }
 }
 
@@ -668,6 +680,51 @@ async function applyControl(body = {}) {
   if (typeof body.torch === 'boolean' && videoTrack?.applyConstraints) {
     state.torch = body.torch;
     try { await videoTrack.applyConstraints({ advanced: [{ torch: body.torch }] }); } catch {}
+  }
+  if (videoTrack?.applyConstraints) {
+    const caps = videoTrack.getCapabilities ? (videoTrack.getCapabilities() || {}) : {};
+    if (body.autofocus === true || (typeof body.focusDistance === 'number' && body.focusDistance < 0)) {
+      state.manualFocus = false;
+      state.autofocus = true;
+      try { await videoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
+    } else if (typeof body.focusDistance === 'number' && body.focusDistance >= 0 && caps.focusDistance) {
+      const clamped = Math.max(caps.focusDistance.min, Math.min(caps.focusDistance.max, body.focusDistance));
+      state.manualFocus = true;
+      state.autofocus = false;
+      state.focusDistance = clamped;
+      try { await videoTrack.applyConstraints({ advanced: [{ focusMode: 'manual', focusDistance: clamped }] }); } catch {}
+    }
+    if (typeof body.iso === 'number' && caps.iso) {
+      const clamped = Math.max(caps.iso.min, Math.min(caps.iso.max, body.iso));
+      state.manualExposure = true;
+      state.iso = clamped;
+      try { await videoTrack.applyConstraints({ advanced: [{ exposureMode: 'manual', iso: clamped }] }); } catch {}
+    }
+    if (typeof body.shutterNs === 'number' && caps.exposureTime) {
+      const ms100 = body.shutterNs / 100000; // W3C ImageCapture exposureTime is in 100us units
+      const clamped = Math.max(caps.exposureTime.min, Math.min(caps.exposureTime.max, ms100));
+      state.manualExposure = true;
+      state.shutterNs = body.shutterNs;
+      try { await videoTrack.applyConstraints({ advanced: [{ exposureMode: 'manual', exposureTime: clamped }] }); } catch {}
+    }
+    if (typeof body.manualExposure === 'boolean') {
+      state.manualExposure = body.manualExposure;
+      try { await videoTrack.applyConstraints({ advanced: [{ exposureMode: body.manualExposure ? 'manual' : 'continuous' }] }); } catch {}
+    }
+    if (typeof body.awbLock === 'boolean') {
+      state.awbLock = body.awbLock;
+      try { await videoTrack.applyConstraints({ advanced: [{ whiteBalanceMode: body.awbLock ? 'manual' : 'continuous' }] }); } catch {}
+    }
+    if (typeof body.lockAll === 'boolean') {
+      state.manualFocus = body.lockAll && !!caps.focusDistance;
+      state.manualExposure = body.lockAll && !!caps.iso;
+      state.awbLock = body.lockAll;
+      const adv = {};
+      if (caps.focusMode) adv.focusMode = body.lockAll ? 'manual' : 'continuous';
+      if (caps.exposureMode) adv.exposureMode = body.lockAll ? 'manual' : 'continuous';
+      if (caps.whiteBalanceMode) adv.whiteBalanceMode = body.lockAll ? 'manual' : 'continuous';
+      if (Object.keys(adv).length) { try { await videoTrack.applyConstraints({ advanced: [adv] }); } catch {} }
+    }
   }
   sendJson({ type: 'status', status: state });
   updateUi();

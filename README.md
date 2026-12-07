@@ -32,7 +32,7 @@
 - **Video + 48 kHz phone microphone.** Hardware-encoded **H.264 (High Profile)** up to **4K30 or 1080p60** plus **48 kHz AAC-LC phone microphone audio** (128 kbps mono / 192 kbps stereo, Voice noise reduction or raw Studio mode, live VU meter). Need maximum video speed? One toggle turns the mic off and gives the H.264 encoder extra bitrate headroom.
 - **Native OBS Studio 33+ plugin and auto-starting virtual camera.** OBS gets a dedicated **DroidVideo Camera + Audio** source (installed to `%ProgramData%\obs-studio\plugins\droidvideo-obs\` with zero legacy warnings). For Discord, Zoom, Teams, Meet and browsers, the bundled **DroidVideo Camera** DirectShow virtual camera starts automatically with your video.
 - **Works over USB, Wi-Fi, and phone Mobile Hotspot.** Bundled `adb.exe` inside the portable Windows `.exe` handles USB (no Android SDK needed). On Wi-Fi or your phone's mobile hotspot, Windows finds your phone automatically and pairs with a 6-digit code over TLS 1.2 ECDSA with channel-bound HMAC authentication.
-- **Real camera controls + effortless rotation.** Lens switch (front, rear, ultrawide, telephoto), zoom, exposure, tap-to-focus & focus lock, white balance, OIS/EIS stabilization, horizontal mirror, torch, framing grid, OLED dim mode, live battery/temperature readout, plus **physical gravity-sensor rotation** (works even when Android Auto-Rotate is off) and a 1-tap Rotate button.
+- **Pro manual controls with green focus peaking.** Collapsible **Pro mode** drawer on both PC and phone with manual focus distance (`∞ → Macro`), live neon-green **focus peaking** dots (preview-only — never shown in OBS or virtual camera), manual ISO & shutter speed, AE/AWB lock, 1-click Lock All / Reset Auto, plus lens switch, zoom, tap-to-focus, OIS/EIS stabilization, mirror, torch, framing grid, OLED dim mode, and gravity-sensor rotation.
 - **Privacy built in, zero kernel drivers.** Camera automatically stops when Windows locks (`Win+L`), quick Stop/Start lives right in the Windows system tray and Android notification, and DroidVideo ships as a portable `.exe` without installing third-party USB kernel drivers, accounts, ads, or cloud relays.
 
 <p align="center">
@@ -50,7 +50,7 @@ Free-tier limits change over time, so each name links to its own site.
 | **Android + iOS** | **Android 7.0+ &amp; iOS (no app)** | Android &amp; iOS (no app) | Android 12+ only | Android &amp; iOS | Android &amp; iOS | Android &amp; iOS | Android &amp; iOS |
 | **Phone microphone** | **Yes (48 kHz AAC in OBS)** | No | No | Yes | Yes | Yes | Paid |
 | **Native OBS plugin** | **Yes (OBS 33+ video + audio)** | No | No | Separate plugin | No | No | No |
-| **Camera controls** | **Lens, zoom, tap focus, exposure, WB, OIS/EIS, mirror, bitrate** | Lens, zoom, torch | Lens, zoom, color | Basic free, rest paid | Basic | Most paid | Most paid |
+| **Camera controls** | **Pro mode (MF + green focus peaking, ISO, shutter, AE/AWB lock), lens, zoom, OIS/EIS, mirror** | Lens, zoom, torch | Lens, zoom, color | Basic free, rest paid | Basic | Most paid | Most paid |
 | **Windows setup** | **Portable EXE, no kernel USB driver** | Installer + UsbDk driver | Portable EXE | Installer | Installer | Installer | Installer |
 | **Win+L lock auto-stop** | **Yes** | Yes | No | No | No | No | No |
 
@@ -59,13 +59,13 @@ Free-tier limits change over time, so each name links to its own site.
 Download from the [**latest release**](https://github.com/devkos1/droidvideo/releases/latest):
 
 ### Android (USB, Wi-Fi, or Mobile Hotspot)
-1. Open **DroidVideo-0.5.0-Windows.exe** on your PC. `adb.exe`, the OBS 33+ plugin, the Windows virtual camera, and the Android APK are all bundled inside.
-2. Put **DroidVideo-0.5.0-Android.apk** on your phone by scanning the QR code shown in the Windows app, or by plugging in a USB cable and clicking **Install phone app**.
+1. Open **DroidVideo-0.5.1-Windows.exe** on your PC. `adb.exe`, the OBS 33+ plugin, the Windows virtual camera, and the Android APK are all bundled inside.
+2. Put **DroidVideo-0.5.1-Android.apk** on your phone by scanning the QR code shown in the Windows app, or by plugging in a USB cable and clicking **Install phone app**.
 3. Open **DroidVideo** on your phone and follow the interactive setup checklist (permissions, USB debugging, or 6-digit Wi-Fi/hotspot code).
 4. Back on Windows, your phone appears automatically at the top. Click **Connect & Start**.
 
 ### iPhone / iPad (no app to install)
-1. Open **DroidVideo-0.5.0-Windows.exe** on your PC and click the **iPhone / iPad (no app)** tab in Step 1.
+1. Open **DroidVideo-0.5.1-Windows.exe** on your PC and click the **iPhone / iPad (no app)** tab in Step 1.
 2. Scan the QR code with the iPhone Camera app (iOS 16.4+ Safari, same Wi-Fi or hotspot).
 3. The first time only, tap **Show Details → visit this website** (local self-signed TLS certificate generated on your PC).
 4. Allow camera access and tap **Start camera** — DroidVideo automatically switches to the Live Studio view and feeds your virtual camera and OBS.

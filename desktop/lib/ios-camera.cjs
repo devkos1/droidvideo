@@ -76,8 +76,10 @@ function sanitizeStatus(raw, current) {
   str('phase', 24); str('error', 200); str('deviceName', 64); str('cameraId', 128); str('mode', 32);
   str('quality', 16); str('whiteBalance', 24); str('audioDevice', 64); str('audioMode', 16);
   bool('mirror'); bool('stabilization'); bool('phonePreviewEnabled'); bool('torch'); bool('autofocus');
+  bool('manualFocus'); bool('manualExposure'); bool('aeLock'); bool('awbLock');
   num('width', 0, 3840); num('height', 0, 3840); num('targetFps', 1, 120);
   num('rotation', 0, 270); num('rotationOverride', -1, 270); num('zoom', 0.5, 20); num('exposure', -24, 24);
+  num('focusDistance', 0, 100); num('iso', 0, 102400); num('shutterNs', 0, 1000000000);
   num('audioChannels', 1, 2); num('measuredFps', 0, 240); num('mbps', 0, 500); num('batteryPct', -1, 100);
   if (raw.audio && typeof raw.audio === 'object') {
     out.audio = {
@@ -101,7 +103,16 @@ function sanitizeCameras(list) {
     })) : [],
     minZoom: Number.isFinite(c.minZoom) ? c.minZoom : 1,
     maxZoom: Number.isFinite(c.maxZoom) ? c.maxZoom : 1,
-    focus: !!c.focus, torch: !!c.torch, stabilization: !!c.stabilization,
+    focus: !!c.focus,
+    manualFocus: !!c.manualFocus,
+    minFocusDistance: Number.isFinite(c.minFocusDistance) ? Math.max(0, Math.min(100, c.minFocusDistance)) : 0,
+    focusCalibrated: !!c.focusCalibrated,
+    manualExposure: !!c.manualExposure,
+    isoMin: Number.isFinite(c.isoMin) ? c.isoMin : 0,
+    isoMax: Number.isFinite(c.isoMax) ? c.isoMax : 0,
+    aeLockSupported: !!c.aeLockSupported,
+    awbLockSupported: !!c.awbLockSupported,
+    torch: !!c.torch, stabilization: !!c.stabilization,
     whiteBalances: ['auto'], exposureMin: 0, exposureMax: 0
   }));
 }

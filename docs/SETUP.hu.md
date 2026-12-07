@@ -6,8 +6,8 @@ Használj bármilyen Android 7.0+ telefont Windows webkameraként és mikrofonk�
 
 A [legújabb kiadásnál](https://github.com/devkos1/droidvideo/releases/latest) két fájl van:
 
-1. Nyisd meg a **DroidVideo-0.5.0-Windows.exe** fájlt a számítógépeden. Benne van az `adb.exe`, az OBS 33+ bővítmény, a Windows virtuális kamera és az Android APK is — nem kell külön telepíteni semmit.
-2. **Androidnál:** tedd fel a **DroidVideo-0.5.0-Android.apk** appot a telefonodra (QR-kóddal vagy USB-n 1 kattintással). **iPhone / iPad esetén:** válts az 1. lépésnél az *iPhone / iPad (app nélkül)* fülre, olvasd be a QR-kódot Safariban (iOS 16.4+), és már indul is a kamera telepítés nélkül!
+1. Nyisd meg a **DroidVideo-0.5.1-Windows.exe** fájlt a számítógépeden. Benne van az `adb.exe`, az OBS 33+ bővítmény, a Windows virtuális kamera és az Android APK is — nem kell külön telepíteni semmit.
+2. **Androidnál:** tedd fel a **DroidVideo-0.5.1-Android.apk** appot a telefonodra (QR-kóddal vagy USB-n 1 kattintással). **iPhone / iPad esetén:** válts az 1. lépésnél az *iPhone / iPad (app nélkül)* fülre, olvasd be a QR-kódot Safariban (iOS 16.4+), és már indul is a kamera telepítés nélkül!
    - olvasd be a Windows programban megjelenő **QR-kódot** a telefon kamerájával, **vagy**
    - dugd be a telefont USB-adatkábellel, és kattints fent a **Telefonos app telepítése (1 kattintás)** gombra.
 3. Nyisd meg a DroidVideót a telefonon: az **interaktív beállító** automatikusan ellenőrzi a kamera/mikrofon engedélyeket, az USB-hibakeresést (vagy a Wi-Fi-t), és gombnyomásra pontosan a megfelelő Android-beállításba ugrik.
@@ -35,7 +35,7 @@ A telefon mikrofonja (48 kHz AAC-LC, zajszűrős Beszéd vagy nyers Stúdió mó
 
 - **Régi vagy melegedő telefon?** Válaszd a **Takarékos** bitrátát, és kapcsold ki a **Telefonos előnézet (ki = hűvösebb)** kapcsolót. A telefonon a **Sötét** gomb elsötétíti a képernyőt, miközben az adás a háttérben tovább fut.
 - **Kisebb PC-terhelés:** kattints a **Háttérbe** (tálca) vagy az **Előnézet szünet** gombra — az asztali dekódolás leáll, az OBS és a virtuális kamera viszont teljes minőségben megy tovább.
-- **Kamerafunkciók:** objektívváltás, zoom, expozíció, képre kattintós fókusz + fókuszrögzítés, fehéregyensúly, képstabilizálás (OIS/EIS), kézi elforgatás, tükrözés, harmadoló rács, vaku, élő hangszintmérő, akku-% és hőmérséklet kijelzés.
+- **Kamerafunkciók:** lenyitható **Pro mód** (manuális fókusz élő zöld focus peaking pontokkal csak az előnézeten, manuális ISO és zársebesség, AE/AWB-zár, 1 kattintásos rögzítés), objektívváltás, zoom, expozíció, képre kattintós fókusz, fehéregyensúly, képstabilizálás (OIS/EIS), kézi elforgatás, tükrözés, harmadoló rács, vaku, élő hangszintmérő, akku-% és hőmérséklet kijelzés.
 
 ## Megjegyzések
 

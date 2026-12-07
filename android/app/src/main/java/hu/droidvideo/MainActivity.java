@@ -32,8 +32,12 @@ public final class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService peakingWorker = Executors.newSingleThreadExecutor();
     private CameraService service;
-    private boolean bound, visible, busy, syncing, draggingZoom, draggingExposure, loaded, pollPending;
+    private boolean bound, visible, busy, syncing, draggingZoom, draggingExposure, draggingFocus, draggingIso, loaded, pollPending, peakingBusy;
+    private boolean proOpen = false;
+    private boolean focusPeakingEnabled = true;
+    private long lastLiveControlMs = 0;
     private boolean setupVisible = false;
     private boolean setupWifiTab = false;
     private boolean askedPermissionsOnce = false;
@@ -47,13 +51,15 @@ public final class MainActivity extends Activity {
 
     // Camera UI views
     private TextureView preview;
+    private ImageView peakingOverlay;
     private View focusRing;
-    private TextView state, batteryText, zoomValue, exposureValue, previewNote, audioState;
+    private TextView state, batteryText, zoomValue, exposureValue, focusDistValue, isoValue, proReadout, previewNote, audioState;
     private ProgressBar audioMeter;
-    private Spinner cameras, modes, bitratePreset, whiteBalance, rotationSpinner, microphones, audioModeSpinner, channels;
-    private SeekBar zoom, exposure;
-    private Switch torch, mirrorSwitch, stabSwitch, phonePreviewSwitch;
-    private Button start, autofocus, wifiBtn, rotateBtn;
+    private Spinner cameras, modes, bitratePreset, whiteBalance, rotationSpinner, shutterSpinner, microphones, audioModeSpinner, channels;
+    private SeekBar zoom, exposure, focusSeek, isoSeek;
+    private Switch torch, mirrorSwitch, stabSwitch, phonePreviewSwitch, focusPeakingSwitch, aeLockSwitch, awbLockSwitch, manualExpSwitch;
+    private Button start, autofocus, wifiBtn, rotateBtn, proHeaderBtn, lockAllBtn, resetAutoBtn;
+    private LinearLayout proContainer;
 
     // Interactive setup checklist views
     private Button setupAutoBtn, setupContinueBtn, setupTabUsb, setupTabWifi;
@@ -66,11 +72,78 @@ public final class MainActivity extends Activity {
     private String displayedCamera = "", displayedMode = "";
     private String lastWifiLink = "";
     private final Runnable hideFocusRing = () -> { if (focusRing != null) focusRing.setVisibility(View.GONE); };
+    private final Runnable peakingLoop = new Runnable() {
+        public void run() {
+            boolean want = visible && focusPeakingEnabled && status.optString("phase").equals("streaming")
+                && (draggingFocus || status.optBoolean("manualFocus")) && preview != null && preview.isAvailable();
+            if (!want) {
+                if (peakingOverlay != null && peakingOverlay.getVisibility() != View.GONE) {
+                    peakingOverlay.setVisibility(View.GONE);
+                    peakingOverlay.setImageBitmap(null);
+                }
+                return;
+            }
+            if (!peakingBusy && preview.getWidth() > 0 && preview.getHeight() > 0) {
+                int pw = Math.min(240, preview.getWidth());
+                int ph = Math.max(90, Math.round(pw * preview.getHeight() / (float) preview.getWidth()));
+                Bitmap sample = null;
+                try { sample = preview.getBitmap(pw, ph); } catch (Exception ignored) {}
+                if (sample != null) {
+                    peakingBusy = true;
+                    final Bitmap frame = sample;
+                    peakingWorker.execute(() -> {
+                        try {
+                            int w = frame.getWidth(), h = frame.getHeight();
+                            int[] px = new int[w * h];
+                            frame.getPixels(px, 0, w, 0, 0, w, h);
+                            frame.recycle();
+                            int[] luma = new int[w * h];
+                            for (int i = 0; i < px.length; i++) {
+                                int c = px[i];
+                                luma[i] = (((c >> 16) & 255) * 77 + ((c >> 8) & 255) * 150 + (c & 255) * 29) >> 8;
+                            }
+                            int[] out = new int[w * h];
+                            for (int y = 1; y < h - 1; y++) {
+                                int row = y * w;
+                                for (int x = 1; x < w - 1; x++) {
+                                    int idx = row + x;
+                                    int lap = Math.abs((luma[idx] << 2) - luma[idx - 1] - luma[idx + 1] - luma[idx - w] - luma[idx + w]);
+                                    if (lap > 36) out[idx] = 0xeb22ff66;
+                                }
+                            }
+                            Bitmap mask = Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888);
+                            ui.post(() -> {
+                                peakingBusy = false;
+                                if (visible && focusPeakingEnabled && (draggingFocus || status.optBoolean("manualFocus")) && peakingOverlay != null) {
+                                    peakingOverlay.setImageBitmap(mask);
+                                    peakingOverlay.setVisibility(View.VISIBLE);
+                                } else {
+                                    mask.recycle();
+                                }
+                            });
+                        } catch (Exception e) {
+                            try { if (!frame.isRecycled()) frame.recycle(); } catch (Exception ignored) {}
+                            ui.post(() -> peakingBusy = false);
+                        }
+                    });
+                }
+            }
+            ui.postDelayed(this, 130);
+        }
+    };
 
     private static final String[] QUALITY_IDS = {"eco", "balanced", "studio"};
     private static final int[] ROTATION_VALUES = {-1, 0, 90, 180, 270};
     private static final String[] WB_IDS = {"auto", "daylight", "cloudy", "incandescent", "fluorescent"};
     private static final String[] AUDIO_MODE_IDS = {"voice", "studio"};
+    private static final long[] SHUTTER_STOPS_NS = {
+        1_000_000L, 2_000_000L, 4_000_000L, 8_000_000L, 10_000_000L,
+        16_666_667L, 20_000_000L, 33_333_333L, 40_000_000L, 66_666_667L, 100_000_000L
+    };
+    private static final String[] SHUTTER_LABELS = {
+        "1/1000 s", "1/500 s", "1/250 s", "1/125 s", "1/100 s (50Hz)",
+        "1/60 s (60Hz)", "1/50 s (50Hz)", "1/30 s", "1/25 s", "1/15 s", "1/10 s"
+    };
 
     private final ServiceConnection connection = new ServiceConnection() {
         public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -729,6 +802,11 @@ public final class MainActivity extends Activity {
         previewFrame.addView(preview, new FrameLayout.LayoutParams(-1, -1));
         preview.setContentDescription(t("Live camera. Tap to focus.", "Élőkép. Érintsd meg a fókuszáláshoz."));
 
+        peakingOverlay = new ImageView(this);
+        peakingOverlay.setScaleType(ImageView.ScaleType.FIT_XY);
+        peakingOverlay.setVisibility(View.GONE);
+        previewFrame.addView(peakingOverlay, new FrameLayout.LayoutParams(-1, -1));
+
         // Visual tap-to-focus ring
         focusRing = new View(this);
         GradientDrawable ring = new GradientDrawable();
@@ -845,6 +923,119 @@ public final class MainActivity extends Activity {
         autofocus = button(t("Autofocus · Auto", "Autofókusz · Auto"), false);
         autofocus.setOnClickListener(v -> command("/control", obj("autofocus", true)));
         panel.addView(autofocus, new LinearLayout.LayoutParams(-1, dp(38)));
+        gap(panel, 8);
+
+        // Collapsible Pro manual camera panel
+        proHeaderBtn = button(t("▸ Pro mode · Focus & Exposure", "▸ Pro mód · Fókusz és expozíció"), false);
+        proHeaderBtn.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        proHeaderBtn.setOnClickListener(v -> {
+            proOpen = !proOpen;
+            proContainer.setVisibility(proOpen ? View.VISIBLE : View.GONE);
+            proHeaderBtn.setText(proOpen
+                ? t("▾ Pro mode · Focus & Exposure", "▾ Pro mód · Fókusz és expozíció")
+                : t("▸ Pro mode · Focus & Exposure", "▸ Pro mód · Fókusz és expozíció"));
+        });
+        panel.addView(proHeaderBtn, new LinearLayout.LayoutParams(-1, dp(38)));
+        gap(panel, 6);
+
+        proContainer = new LinearLayout(this);
+        proContainer.setOrientation(LinearLayout.VERTICAL);
+        proContainer.setPadding(dp(10), dp(10), dp(10), dp(10));
+        proContainer.setBackground(box(BG, 8, BORDER));
+        proContainer.setVisibility(View.GONE);
+
+        LinearLayout proActions = new LinearLayout(this);
+        proActions.setOrientation(LinearLayout.HORIZONTAL);
+        lockAllBtn = button(t("Lock all", "Mindet rögzít"), true);
+        lockAllBtn.setOnClickListener(v -> command("/control", obj("lockAll", true)));
+        resetAutoBtn = button(t("Reset Auto", "Vissza Auto"), false);
+        resetAutoBtn.setOnClickListener(v -> command("/control", obj("lockAll", false)));
+        LinearLayout.LayoutParams pa1 = new LinearLayout.LayoutParams(0, dp(36), 1);
+        pa1.rightMargin = dp(4);
+        LinearLayout.LayoutParams pa2 = new LinearLayout.LayoutParams(0, dp(36), 1);
+        pa2.leftMargin = dp(4);
+        proActions.addView(lockAllBtn, pa1);
+        proActions.addView(resetAutoBtn, pa2);
+        proContainer.addView(proActions, new LinearLayout.LayoutParams(-1, -2));
+        gap(proContainer, 6);
+
+        proReadout = text("", 11, MUTED);
+        proContainer.addView(proReadout);
+        gap(proContainer, 8);
+
+        focusDistValue = text(t("Manual focus · Auto", "Manuális fókusz · Auto"), 12, TEXT);
+        proContainer.addView(focusDistValue);
+        focusSeek = new SeekBar(this);
+        focusSeek.setMax(1000);
+        focusSeek.setProgressTintList(ColorStateList.valueOf(ACCENT));
+        proContainer.addView(focusSeek);
+        focusSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onStartTrackingTouch(SeekBar b) {
+                draggingFocus = true;
+                ui.removeCallbacks(peakingLoop);
+                ui.post(peakingLoop);
+            }
+            public void onProgressChanged(SeekBar b, int p, boolean user) {
+                if (!user) return;
+                double d = focusDiopters(p);
+                focusDistValue.setText(t("Manual focus · ", "Manuális fókusz · ") + formatFocusDistance(d));
+                long now = SystemClock.uptimeMillis();
+                if (now - lastLiveControlMs >= 60) {
+                    lastLiveControlMs = now;
+                    liveControl(obj("focusDistance", d));
+                }
+            }
+            public void onStopTrackingTouch(SeekBar b) {
+                draggingFocus = false;
+                command("/control", obj("focusDistance", focusDiopters(b.getProgress())));
+            }
+        });
+        gap(proContainer, 4);
+
+        focusPeakingSwitch = makeSwitch(proContainer, t("Focus peaking (green dots)", "Fókusz-kiemelés (zöld pontok)"), on -> {
+            focusPeakingEnabled = on;
+            ui.removeCallbacks(peakingLoop);
+            if (on) ui.post(peakingLoop);
+            else if (peakingOverlay != null) { peakingOverlay.setVisibility(View.GONE); peakingOverlay.setImageBitmap(null); }
+        });
+        focusPeakingSwitch.setChecked(true);
+        gap(proContainer, 4);
+
+        aeLockSwitch = makeSwitch(proContainer, t("Lock exposure (AE Lock)", "Expozíció rögzítése (AE-zár)"), on -> command("/control", obj("aeLock", on)));
+        awbLockSwitch = makeSwitch(proContainer, t("Lock white balance (AWB Lock)", "Fehéregyensúly rögzítése (WB-zár)"), on -> command("/control", obj("awbLock", on)));
+        manualExpSwitch = makeSwitch(proContainer, t("Manual ISO & Shutter", "Manuális ISO és zársebesség"), on -> command("/control", obj("manualExposure", on)));
+        gap(proContainer, 4);
+
+        isoValue = text("ISO · Auto", 12, TEXT);
+        proContainer.addView(isoValue);
+        isoSeek = new SeekBar(this);
+        isoSeek.setMax(1000);
+        isoSeek.setProgressTintList(ColorStateList.valueOf(ACCENT));
+        proContainer.addView(isoSeek);
+        isoSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onStartTrackingTouch(SeekBar b) { draggingIso = true; }
+            public void onProgressChanged(SeekBar b, int p, boolean user) {
+                if (!user) return;
+                int iso = isoFromProgress(p);
+                isoValue.setText("ISO · " + iso);
+                long now = SystemClock.uptimeMillis();
+                if (now - lastLiveControlMs >= 60) {
+                    lastLiveControlMs = now;
+                    liveControl(obj("iso", iso));
+                }
+            }
+            public void onStopTrackingTouch(SeekBar b) {
+                draggingIso = false;
+                command("/control", obj("iso", isoFromProgress(b.getProgress())));
+            }
+        });
+        gap(proContainer, 6);
+
+        label(proContainer, "Shutter speed", "Zársebesség");
+        shutterSpinner = new Spinner(this);
+        items(shutterSpinner, SHUTTER_LABELS);
+        proContainer.addView(shutterSpinner, new LinearLayout.LayoutParams(-1, dp(36)));
+        panel.addView(proContainer, new LinearLayout.LayoutParams(-1, -2));
         gap(panel, 10);
 
         label(panel, "White balance", "Fehéregyensúly");
@@ -925,6 +1116,13 @@ public final class MainActivity extends Activity {
         selectListener(rotationSpinner, () -> {
             int r = ROTATION_VALUES[Math.max(0, Math.min(ROTATION_VALUES.length - 1, rotationSpinner.getSelectedItemPosition()))];
             if (r != status.optInt("rotationOverride", -1)) command("/control", obj("rotationOverride", r));
+        });
+        selectListener(shutterSpinner, () -> {
+            if (!status.optString("phase").equals("streaming")) return;
+            long ns = SHUTTER_STOPS_NS[Math.max(0, Math.min(SHUTTER_STOPS_NS.length - 1, shutterSpinner.getSelectedItemPosition()))];
+            if (ns != status.optLong("shutterNs", 0L) || !status.optBoolean("manualExposure")) {
+                command("/control", obj("shutterNs", ns));
+            }
         });
         selectListener(microphones, this::changeAudio);
         selectListener(audioModeSpinner, this::changeAudio);
@@ -1048,6 +1246,45 @@ public final class MainActivity extends Activity {
     private double zoomRatio(int p) {
         JSONObject c = cameraInfo();
         return c.optDouble("minZoom", 1) + (c.optDouble("maxZoom", 1) - c.optDouble("minZoom", 1)) * p / 1000;
+    }
+
+    private double focusDiopters(int p) {
+        double maxD = cameraInfo().optDouble("minFocusDistance", 0);
+        return maxD * p / 1000.0;
+    }
+
+    private int isoFromProgress(int p) {
+        JSONObject c = cameraInfo();
+        int lo = Math.max(25, c.optInt("isoMin", 50));
+        int hi = Math.max(lo, Math.min(6400, c.optInt("isoMax", 3200)));
+        return lo + Math.round((hi - lo) * p / 1000f);
+    }
+
+    private String formatFocusDistance(double diopters) {
+        if (diopters <= 0.05) return "∞";
+        JSONObject c = cameraInfo();
+        boolean calibrated = c.optBoolean("focusCalibrated", true);
+        if (!calibrated) {
+            double maxD = c.optDouble("minFocusDistance", 10.0);
+            int pct = maxD > 0 ? (int) Math.round(Math.max(0, Math.min(1, diopters / maxD)) * 100) : 0;
+            return String.format(Locale.ROOT, "%d%% (%.1f)", pct, diopters);
+        }
+        double cm = 100.0 / diopters;
+        if (cm >= 100) return String.format(Locale.ROOT, "%.2f D · ~%.1f m", diopters, cm / 100.0);
+        return String.format(Locale.ROOT, "%.2f D · ~%.0f cm", diopters, cm);
+    }
+
+    private String formatShutter(long ns) {
+        if (ns <= 0) return "Auto";
+        long denom = Math.round(1_000_000_000.0 / ns);
+        return denom >= 1 ? ("1/" + denom + " s") : String.format(Locale.ROOT, "%.2f s", ns / 1e9);
+    }
+
+    private void liveControl(JSONObject body) {
+        if (service == null) return;
+        worker.execute(() -> {
+            try { service.call("/control", body); } catch (Exception ignored) {}
+        });
     }
 
     private void updateModes(String wanted) {
@@ -1187,9 +1424,66 @@ public final class MainActivity extends Activity {
         zoom.setEnabled(live && max > min);
         exposure.setEnabled(live && emax > emin);
         autofocus.setEnabled(live && c.optBoolean("focus"));
-        autofocus.setText(s.optBoolean("autofocus", true)
-            ? t("Autofocus · Auto", "Autofókusz · Auto")
-            : t("Focus locked · tap for Auto", "Fókusz rögzítve · vissza Auto"));
+        autofocus.setText(s.optBoolean("manualFocus")
+            ? t("Manual focus · tap for Auto", "Manuális fókusz · vissza Auto")
+            : s.optBoolean("autofocus", true)
+                ? t("Autofocus · Auto", "Autofókusz · Auto")
+                : t("Focus locked · tap for Auto", "Fókusz rögzítve · vissza Auto"));
+
+        // Sync Pro camera controls
+        boolean hasMf = c.optBoolean("manualFocus");
+        double maxFocusD = c.optDouble("minFocusDistance", 0);
+        boolean mfOn = s.optBoolean("manualFocus");
+        double curFocusD = s.optDouble("focusDistance", 0);
+        focusSeek.setEnabled(live && hasMf && maxFocusD > 0);
+        focusPeakingSwitch.setEnabled(live);
+        focusPeakingSwitch.setChecked(focusPeakingEnabled);
+        if (live && focusPeakingEnabled && (draggingFocus || mfOn)) {
+            ui.removeCallbacks(peakingLoop);
+            ui.post(peakingLoop);
+        } else if (peakingOverlay != null && peakingOverlay.getVisibility() != View.GONE) {
+            ui.removeCallbacks(peakingLoop);
+            peakingOverlay.setVisibility(View.GONE);
+            peakingOverlay.setImageBitmap(null);
+        }
+        if (!draggingFocus) {
+            focusSeek.setProgress(maxFocusD > 0 ? (int) Math.round(Math.max(0, Math.min(1, curFocusD / maxFocusD)) * 1000) : 0);
+            focusDistValue.setText((mfOn ? t("Manual focus · ", "Manuális fókusz · ") : t("Focus (Auto) · ", "Fókusz (Auto) · ")) + formatFocusDistance(curFocusD));
+        }
+
+        boolean hasMe = c.optBoolean("manualExposure");
+        boolean meOn = s.optBoolean("manualExposure");
+        int curIso = s.optInt("iso", 0);
+        long curShutter = s.optLong("shutterNs", 0L);
+        aeLockSwitch.setEnabled(live && c.optBoolean("aeLockSupported") && !meOn);
+        aeLockSwitch.setChecked(s.optBoolean("aeLock"));
+        awbLockSwitch.setEnabled(live && c.optBoolean("awbLockSupported"));
+        awbLockSwitch.setChecked(s.optBoolean("awbLock"));
+        manualExpSwitch.setEnabled(live && hasMe);
+        manualExpSwitch.setChecked(meOn);
+        isoSeek.setEnabled(live && hasMe);
+        shutterSpinner.setEnabled(live && hasMe);
+        lockAllBtn.setEnabled(live);
+        resetAutoBtn.setEnabled(live);
+        if (!draggingIso) {
+            int lo = Math.max(25, c.optInt("isoMin", 50));
+            int hi = Math.max(lo + 1, Math.min(6400, c.optInt("isoMax", 3200)));
+            int prog = curIso > 0 ? (int) Math.round(Math.max(0, Math.min(1, (curIso - lo) / (double) (hi - lo))) * 1000) : 0;
+            isoSeek.setProgress(prog);
+            isoValue.setText("ISO · " + (curIso > 0 ? curIso : "Auto") + (meOn ? "" : " (Auto)"));
+        }
+        if (curShutter > 0) {
+            int bestIdx = 0;
+            long bestDiff = Long.MAX_VALUE;
+            for (int i = 0; i < SHUTTER_STOPS_NS.length; i++) {
+                long d = Math.abs(SHUTTER_STOPS_NS[i] - curShutter);
+                if (d < bestDiff) { bestDiff = d; bestIdx = i; }
+            }
+            shutterSpinner.setSelection(bestIdx);
+        }
+        proReadout.setText(live
+            ? String.format(Locale.ROOT, "%s · ISO %s · %s", mfOn ? "MF" : "AF", curIso > 0 ? String.valueOf(curIso) : "—", formatShutter(curShutter))
+            : t("Start video to adjust focus, ISO and shutter.", "Indítsd el a videót a fókusz, ISO és zársebesség állításához."));
 
         String aid = s.optString("audioDevice", "off");
         for (int i = 0; i < inputs.length(); i++) if (inputs.optJSONObject(i).optString("id").equals(aid)) microphones.setSelection(i);
@@ -1373,6 +1667,8 @@ public final class MainActivity extends Activity {
     protected void onStop() {
         visible = false;
         ui.removeCallbacks(poll);
+        ui.removeCallbacks(peakingLoop);
+        if (peakingOverlay != null) { peakingOverlay.setVisibility(View.GONE); peakingOverlay.setImageBitmap(null); }
         CameraService current = service;
         if (current != null) {
             if (current.engine != null) current.engine.detachPreview(null);
@@ -1392,6 +1688,7 @@ public final class MainActivity extends Activity {
         if (service != null) service.setQuitListener(null);
         if (bound) { try { unbindService(connection); } catch (Exception ignored) {} bound = false; }
         worker.shutdownNow();
+        peakingWorker.shutdownNow();
         super.onDestroy();
     }
 }

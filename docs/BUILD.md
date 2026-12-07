@@ -19,7 +19,7 @@ Expected commit: `5533a277e4400203b50114c993f89878d50a27b9`. `build-native.ps1` 
 .\tools\build.ps1
 ```
 
-The script builds and lints Android (`minSdk 24` / Android 7.0+), runs desktop tests, builds and checks native components, creates a clean tracked-files source archive, prepares bundled ADB/components/notices, then packages and verifies Windows. Outputs: `dist/DroidVideo-0.5.0-Android.apk` and `dist/windows/DroidVideo-0.5.0-Windows.exe`.
+The script builds and lints Android (`minSdk 24` / Android 7.0+), runs desktop tests, builds and checks native components, creates a clean tracked-files source archive, prepares bundled ADB/components/notices, then packages and verifies Windows. Outputs: `dist/DroidVideo-0.5.1-Android.apk` and `dist/windows/DroidVideo-0.5.1-Windows.exe`.
 
 The bundle pipeline uses a pinned official ADB archive with SHA-256 verification. Only ADB, its two USB libraries and notices are included. The EXE also contains the OBS plug-in, DirectShow camera, video/audio helpers, installer script and corresponding source archive. Internet is needed at build time.
 

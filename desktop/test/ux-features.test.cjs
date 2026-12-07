@@ -121,3 +121,45 @@ test('installed Windows virtual camera enables automatically on stream start and
   await post('start', { cameraId: '0', mode: '1920x1080@60' });
   assert.equal(enabled, false, 'explicit off preference persists across restarts');
 });
+
+test('Pro mode manual focus, ISO, shutter and lockAll forward cleanly', async t => {
+  const received = [];
+  let st = { phase: 'streaming', manualFocus: false, focusDistance: 1.5, manualExposure: false, iso: 200, shutterNs: 16666667, aeLock: false, awbLock: false };
+  const source = net.createServer(() => {});
+  source.listen(0, '127.0.0.1'); await once(source, 'listening');
+  const adb = { devices: async () => [{ serial: 'USB1', state: 'device', model: 'Phone' }], forward: async () => [42, source.address().port], disconnect: async () => {} };
+  const rpc = async (_, ep, body = {}) => {
+    if (ep === '/cameras') return { cameras: [{ id: '0', label: 'Rear', modes: [{ id: '1920x1080@30' }], manualFocus: true, minFocusDistance: 10, manualExposure: true, isoMin: 50, isoMax: 3200, aeLockSupported: true, awbLockSupported: true }] };
+    if (ep === '/control') {
+      received.push(body);
+      if ('focusDistance' in body) { st.manualFocus = body.focusDistance >= 0; if (st.manualFocus) st.focusDistance = body.focusDistance; }
+      if ('iso' in body) { st.manualExposure = true; st.iso = body.iso; }
+      if ('shutterNs' in body) { st.manualExposure = true; st.shutterNs = body.shutterNs; }
+      if ('lockAll' in body) { st.manualFocus = !!body.lockAll; st.manualExposure = !!body.lockAll; st.awbLock = !!body.lockAll; }
+    }
+    return { ...st };
+  };
+  const virtualCamera = { status: () => ({ enabled: false }), start: async () => {}, stop: () => {}, reset: () => {}, encoded: () => {} };
+  const server = await startServer({ port: 0, obsHeartbeatPort: 0, discoveryPort: -1, pipePath: process.platform === 'win32' ? '\\\\.\\pipe\\DroidVideo.ProTest-' + process.pid : '/tmp/dv-pro-' + process.pid, adb, phoneRequest: rpc, virtualCamera });
+  t.after(async () => { await server.close(); await new Promise(r => source.close(r)); });
+  const boot = await fetch(server.url + '/api/bootstrap').then(r => r.json());
+  const post = (route, body = {}) => fetch(server.url + '/api/' + route, { method: 'POST', headers: { 'X-DroidVideo-Token': boot.token }, body: JSON.stringify(body) }).then(r => r.json());
+
+  await post('connect', { serial: 'USB1' });
+  const r1 = await post('control', { focusDistance: 4.25 });
+  assert.equal(r1.manualFocus, true);
+  assert.equal(r1.focusDistance, 4.25);
+
+  const r2 = await post('control', { iso: 400 });
+  assert.equal(r2.manualExposure, true);
+  assert.equal(r2.iso, 400);
+
+  const r3 = await post('control', { shutterNs: 20000000 });
+  assert.equal(r3.shutterNs, 20000000);
+
+  const r4 = await post('control', { lockAll: false });
+  assert.equal(r4.manualFocus, false);
+  assert.equal(r4.manualExposure, false);
+  assert.equal(r4.awbLock, false);
+  assert.equal(received.length, 4);
+});

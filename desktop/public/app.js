@@ -16,6 +16,7 @@ let components = {};
 let iosInfo = { active: false, ips: [], url: '', token: '', port: 0, connected: false };
 let iosLoading = false;
 let pauseOnLock = true;
+let focusPeakingPref = true;
 let previewEnabled = true;
 let backgroundAvailable = false;
 let busy = false;
@@ -81,6 +82,39 @@ function setOptions(select, items, placeholder = t('Not available', 'Nem elérhe
   }
 }
 
+const SHUTTER_STOPS_NS = [
+  1_000_000, 2_000_000, 4_000_000, 8_000_000, 10_000_000,
+  16_666_667, 20_000_000, 33_333_333, 40_000_000, 66_666_667, 100_000_000
+];
+
+function formatFocusDistance(d) {
+  const val = Number(d);
+  if (!Number.isFinite(val) || val <= 0.05) return '∞';
+  const camera = selectedCamera();
+  if (camera && camera.focusCalibrated === false) {
+    const maxD = camera.minFocusDistance || 10;
+    const pct = Math.round(Math.max(0, Math.min(1, val / maxD)) * 100);
+    return `${pct}% (${val.toFixed(1)})`;
+  }
+  const cm = 100 / val;
+  if (cm >= 100) return `${val.toFixed(2)} D · ~${(cm / 100).toFixed(1)} m`;
+  return `${val.toFixed(2)} D · ~${Math.round(cm)} cm`;
+}
+
+function formatShutter(ns) {
+  if (!ns || ns <= 0) return 'Auto';
+  const denom = Math.round(1e9 / ns);
+  return denom >= 1 ? `1/${denom}s` : `${(ns / 1e9).toFixed(2)}s`;
+}
+
+let lastLiveDragMs = 0;
+function liveControl(body) {
+  const now = performance.now();
+  if (now - lastLiveDragMs < 70) return;
+  lastLiveDragMs = now;
+  api('control', body).catch(() => {});
+}
+
 function loadModes(preferred) {
   const camera = selectedCamera();
   setOptions($('mode'), camera?.modes || []);
@@ -91,12 +125,26 @@ function loadModes(preferred) {
   $('zoom').max = camera?.maxZoom ?? 1;
   $('exposure').min = camera?.exposureMin ?? 0;
   $('exposure').max = camera?.exposureMax ?? 0;
+  const maxFocus = camera?.minFocusDistance > 0 ? camera.minFocusDistance : 10;
+  $('focusDistance').min = '0';
+  $('focusDistance').max = String(maxFocus);
+  $('focusDistance').step = String(Math.max(0.02, +(maxFocus / 200).toFixed(3)));
+  const isoMin = Math.max(25, camera?.isoMin || 50);
+  const isoMax = Math.max(isoMin + 10, Math.min(6400, camera?.isoMax || 3200));
+  $('isoRange').min = String(isoMin);
+  $('isoRange').max = String(isoMax);
   updateValues();
 }
 
 function updateValues() {
   $('zoomValue').textContent = Number($('zoom').value).toFixed(2) + '×';
   $('exposureValue').textContent = $('exposure').value;
+  $('focusDistanceValue').textContent = status?.manualFocus
+    ? formatFocusDistance($('focusDistance').value)
+    : `${t('Auto', 'Auto')} (${formatFocusDistance($('focusDistance').value)})`;
+  $('isoValue').textContent = status?.manualExposure
+    ? `ISO ${$('isoRange').value}`
+    : `${t('Auto', 'Auto')} (${status?.iso || $('isoRange').value})`;
 }
 
 function setBadge(el, ok, warn, okText, warnText, offText) {
@@ -340,6 +388,23 @@ function sync(next) {
     for (const name of ['zoom', 'exposure']) {
       if (document.activeElement !== $(name) && Number.isFinite(status[name])) $(name).value = status[name];
     }
+    if (document.activeElement !== $('focusDistance') && Number.isFinite(status.focusDistance)) {
+      $('focusDistance').value = status.focusDistance;
+    }
+    if (document.activeElement !== $('isoRange') && Number.isFinite(status.iso) && status.iso > 0) {
+      $('isoRange').value = status.iso;
+    }
+    if (document.activeElement !== $('shutterSelect') && Number.isFinite(status.shutterNs) && status.shutterNs > 0) {
+      let best = SHUTTER_STOPS_NS[0], bestDiff = Infinity;
+      for (const stop of SHUTTER_STOPS_NS) {
+        const diff = Math.abs(stop - status.shutterNs);
+        if (diff < bestDiff) { bestDiff = diff; best = stop; }
+      }
+      $('shutterSelect').value = String(best);
+    }
+    if (typeof status.aeLock === 'boolean') $('aeLock').checked = status.aeLock;
+    if (typeof status.awbLock === 'boolean') $('awbLock').checked = status.awbLock;
+    if (typeof status.manualExposure === 'boolean') $('manualExposure').checked = status.manualExposure;
     if (typeof status.torch === 'boolean') $('torch').checked = status.torch;
     if (typeof status.mirror === 'boolean') $('mirror').checked = status.mirror;
     if (typeof status.stabilization === 'boolean') $('stabilization').checked = status.stabilization;
@@ -478,8 +543,42 @@ function render() {
   $('exposure').disabled = !streaming || busy || !(camera?.exposureMax > camera?.exposureMin);
   $('whiteBalance').disabled = !connected || busy;
   $('autofocus').disabled = !streaming || busy || !camera?.focus;
-  $('autofocus').textContent = status?.autofocus === false ? t('Locked → Auto', 'Rögzítve → Auto') : 'Auto';
+  $('autofocus').textContent = status?.manualFocus
+    ? t('Manual → Auto', 'Manuális → Auto')
+    : status?.autofocus === false
+      ? t('Locked → Auto', 'Rögzítve → Auto')
+      : 'Auto';
   $('torch').disabled = !streaming || busy || !camera?.torch;
+
+  // Pro camera controls
+  const hasMf = !!camera?.manualFocus && (camera?.minFocusDistance || 0) > 0;
+  const hasMe = !!camera?.manualExposure;
+  const meOn = !!status?.manualExposure;
+  $('lockAllBtn').disabled = !streaming || busy || (!hasMf && !hasMe && !camera?.focus && !camera?.aeLockSupported && !camera?.awbLockSupported);
+  $('resetAutoBtn').disabled = !streaming || busy;
+  $('focusDistance').disabled = !streaming || busy || !hasMf;
+  $('focusPeaking').disabled = !streaming || busy;
+  if (!busy) $('focusPeaking').checked = !!focusPeakingPref;
+  player?.setFocusPeaking(streaming && focusPeakingPref && !!status?.manualFocus);
+  $('aeLock').disabled = !streaming || busy || !camera?.aeLockSupported || meOn;
+  $('awbLock').disabled = !streaming || busy || !camera?.awbLockSupported;
+  $('manualExposure').disabled = !streaming || busy || !hasMe;
+  $('isoRange').disabled = !streaming || busy || !hasMe;
+  $('shutterSelect').disabled = !streaming || busy || !hasMe;
+  if (!busy) {
+    $('aeLock').checked = !!status?.aeLock;
+    $('awbLock').checked = !!status?.awbLock;
+    $('manualExposure').checked = meOn;
+  }
+  const mfTag = status?.manualFocus ? 'MF' : 'AF';
+  const isoTag = status?.iso > 0 ? `ISO ${status.iso}` : '';
+  const shTag = status?.shutterNs > 0 ? formatShutter(status.shutterNs) : '';
+  $('proBadge').textContent = streaming
+    ? [mfTag, isoTag, shTag].filter(Boolean).join(' · ')
+    : mfTag;
+  $('proHint').textContent = !hasMf && !hasMe && connected
+    ? t('This camera lens does not expose manual focus or manual ISO/shutter on this device.', 'Ez az objektív nem támogatja a manuális fókuszt vagy ISO/zársebességet ezen az eszközön.')
+    : t('Lock focus, exposure and white balance for consistent framing. Green focus peaking only appears on the preview.', 'Rögzítsd a fókuszt, az expozíciót és a fehéregyensúlyt az egyenletes, villogásmentes képhez. A zöld pontok csak az előnézeten látszanak.');
 
   const micOff = (status?.audioDevice || $('audio').value) === 'off';
   $('micToggle').disabled = busy || !connected;
@@ -687,6 +786,62 @@ for (const name of ['zoom', 'exposure']) {
   $(name).addEventListener('input', updateValues);
   $(name).addEventListener('change', () => action(async () => { status = await api('control', { [name]: Number($(name).value) }); }));
 }
+
+$('proDetails').addEventListener('toggle', () => {
+  if (!$('proDetails').open) return;
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  requestAnimationFrame(() => {
+    $('proDetails').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' });
+  });
+});
+
+$('lockAllBtn').addEventListener('click', () => action(async () => {
+  status = await api('control', { lockAll: true });
+  toast(t('Focus, exposure and white balance locked.', 'Fókusz, expozíció és fehéregyensúly rögzítve.'));
+}));
+$('resetAutoBtn').addEventListener('click', () => action(async () => {
+  status = await api('control', { lockAll: false });
+  toast(t('Camera controls reset to Auto.', 'Kameravezérlés visszaállítva Automatikusra.'));
+}));
+$('focusPeaking').addEventListener('change', () => {
+  focusPeakingPref = $('focusPeaking').checked;
+  player?.setFocusPeaking(connected && status?.phase === 'streaming' && focusPeakingPref && !!status?.manualFocus);
+});
+$('focusDistance').addEventListener('input', () => {
+  const val = Number($('focusDistance').value);
+  $('focusDistanceValue').textContent = formatFocusDistance(val);
+  player?.setFocusPeaking(connected && status?.phase === 'streaming' && focusPeakingPref);
+  liveControl({ focusDistance: val });
+});
+$('focusDistance').addEventListener('change', () => {
+  const val = Number($('focusDistance').value);
+  action(async () => { status = await api('control', { focusDistance: val }); });
+});
+$('aeLock').addEventListener('change', () => {
+  const v = $('aeLock').checked;
+  action(async () => { status = await api('control', { aeLock: v }); });
+});
+$('awbLock').addEventListener('change', () => {
+  const v = $('awbLock').checked;
+  action(async () => { status = await api('control', { awbLock: v }); });
+});
+$('manualExposure').addEventListener('change', () => {
+  const v = $('manualExposure').checked;
+  action(async () => { status = await api('control', { manualExposure: v }); });
+});
+$('isoRange').addEventListener('input', () => {
+  const v = Number($('isoRange').value);
+  $('isoValue').textContent = `ISO ${v}`;
+  liveControl({ iso: v });
+});
+$('isoRange').addEventListener('change', () => {
+  const v = Number($('isoRange').value);
+  action(async () => { status = await api('control', { iso: v }); });
+});
+$('shutterSelect').addEventListener('change', () => {
+  const v = Number($('shutterSelect').value);
+  action(async () => { status = await api('control', { shutterNs: v }); });
+});
 
 $('video').addEventListener('click', event => {
   if (status?.phase !== 'streaming' || !selectedCamera()?.focus) return;
