@@ -45,11 +45,21 @@ class VirtualCamera {
     if(this.waitingKey&&(flags!==1||child.stdin.writableLength))return;
     const reset=this.waitingKey;this.waitingKey=false;this.signature=signature;
     if(reset)this.inFlight=0;
-    const payload=flags===1?Buffer.concat([this.config,data]):data;
+    const payloadLength=(flags===1?this.config.length:0)+data.length;
     const header=Buffer.allocUnsafe(32);
-    [0x43485644,w,h,fps,rotation,(flags===1?1:0)|(reset?256:0)|(status?.mirror?512:0),payload.length,0].forEach((n,i)=>header.writeUInt32LE(n,i*4));
+    [0x43485644,w,h,fps,rotation,(flags===1?1:0)|(reset?256:0)|(status?.mirror?512:0),payloadLength,0].forEach((n,i)=>header.writeUInt32LE(n,i*4));
     this.inFlight++;
-    child.stdin.write(Buffer.concat([header,payload]),error=>{if(error&&this.process===child){this.error=error.message;this.stop();}});
+    const onWriteError=error=>{if(error&&this.process===child){this.error=error.message;this.stop();}};
+    if(typeof child.stdin.cork==='function'){
+      child.stdin.cork();
+      child.stdin.write(header,onWriteError);
+      if(flags===1)child.stdin.write(this.config,onWriteError);
+      child.stdin.write(data,onWriteError);
+      child.stdin.uncork();
+    }else{
+      const payload=flags===1?Buffer.concat([this.config,data]):data;
+      child.stdin.write(Buffer.concat([header,payload]),onWriteError);
+    }
   }
   finish(value){const pending=this.pending;this.pending=null;if(pending){clearTimeout(pending.timer);pending.resolve(value);}}
   frame(data){

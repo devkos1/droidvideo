@@ -58,8 +58,8 @@ Free-tier limits change over time, so each name links to its own site.
 
 Download the two files from the [**latest release**](https://github.com/devkos1/droidvideo/releases/latest):
 
-1. Open **DroidVideo-0.4.0-Windows.exe** on your PC. ADB, the OBS plugin and the Windows virtual camera are already inside — no extra ZIP or command line needed.
-2. Put **DroidVideo-0.4.0-Android.apk** on your phone by scanning the QR code shown in the Windows app, or by plugging in a USB cable and clicking **Install phone app**.
+1. Open **DroidVideo-0.4.1-Windows.exe** on your PC. ADB, the OBS plugin and the Windows virtual camera are already inside — no extra ZIP or command line needed.
+2. Put **DroidVideo-0.4.1-Android.apk** on your phone by scanning the QR code shown in the Windows app, or by plugging in a USB cable and clicking **Install phone app**.
 3. Open **DroidVideo** on your phone and follow the interactive setup checklist (camera/mic permissions, USB debugging or Wi-Fi 6-digit code).
 4. Back on Windows, your phone appears automatically at the top. Click **Connect & Start**.
 

@@ -2,6 +2,7 @@
 const https = require('node:https');
 const tls = require('node:tls');
 const dgram = require('node:dgram');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const net = require('node:net');
 const { performance } = require('node:perf_hooks');
@@ -107,29 +108,69 @@ function pairWithPin(host, pin, expectedFp = null) {
   });
 }
 
+function subnetTargets() {
+  const targets = new Set();
+  for (const entries of Object.values(os.networkInterfaces())) {
+    for (const iface of entries || []) {
+      if (iface.family !== 'IPv4' || iface.internal || !isPrivateIpv4(iface.address)) continue;
+      const ip = iface.address.split('.').map(Number);
+      const mask = (iface.netmask || '255.255.255.0').split('.').map(Number);
+      const bcast = ip.map((o, i) => (o & mask[i]) | (255 ^ mask[i])).join('.');
+      const gw1 = [ip[0] & mask[0], ip[1] & mask[1], ip[2] & mask[2], ((ip[3] & mask[3]) | 1)].join('.');
+      if (isPrivateIpv4(bcast)) targets.add(bcast);
+      if (isPrivateIpv4(gw1) && gw1 !== iface.address) targets.add(gw1);
+    }
+  }
+  return [...targets];
+}
+
 class WifiDiscovery {
   constructor(port = 27191) {
+    this.port = port;
     this.devices = new Map();
     this.socket = null;
+    this.probeSocket = null;
+    this.lastProbe = 0;
     if (port < 0) return;
+    const onMessage = (buf, remote) => {
+      if (buf.length > 1024) return;
+      try {
+        const msg = JSON.parse(buf.toString('utf8'));
+        if (msg?.app !== 'DroidVideo' || !isPrivateIpv4(msg.ip) || remote.address !== msg.ip || !/^[a-f0-9]{64}$/.test(msg.fp || '')) return;
+        const name = String(msg.name || msg.ip).replace(/[\x00-\x1f]/g, '').slice(0, 64) || msg.ip;
+        this.devices.set(msg.ip, { ip: msg.ip, name, fingerprint: msg.fp, lastSeen: Date.now() });
+      } catch {}
+    };
     try {
       const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
       sock.on('error', () => { try { sock.close(); } catch {} if (this.socket === sock) this.socket = null; });
-      sock.on('message', (buf, remote) => {
-        if (buf.length > 1024) return;
-        try {
-          const msg = JSON.parse(buf.toString('utf8'));
-          if (msg?.app !== 'DroidVideo' || !isPrivateIpv4(msg.ip) || remote.address !== msg.ip || !/^[a-f0-9]{64}$/.test(msg.fp || '')) return;
-          const name = String(msg.name || msg.ip).replace(/[\x00-\x1f]/g, '').slice(0, 64) || msg.ip;
-          this.devices.set(msg.ip, { ip: msg.ip, name, fingerprint: msg.fp, lastSeen: Date.now() });
-        } catch {}
-      });
+      sock.on('message', onMessage);
       sock.bind(port, () => { try { sock.setBroadcast(true); } catch {} });
       this.socket = sock;
     } catch {}
+    // Outbound probe socket: Windows Firewall permits unicast replies to outbound UDP probes even on Public hotspot networks.
+    try {
+      const probe = dgram.createSocket('udp4');
+      probe.on('error', () => { try { probe.close(); } catch {} if (this.probeSocket === probe) this.probeSocket = null; });
+      probe.on('message', onMessage);
+      probe.bind(0, () => { try { probe.setBroadcast(true); } catch {} this.probe(); });
+      this.probeSocket = probe;
+    } catch {}
+  }
+
+  probe() {
+    if (!this.probeSocket || this.port < 0) return;
+    const now = Date.now();
+    if (now - this.lastProbe < 1200) return;
+    this.lastProbe = now;
+    const msg = Buffer.from('DroidVideoDiscover1');
+    for (const target of subnetTargets()) {
+      try { this.probeSocket.send(msg, this.port, target, () => {}); } catch {}
+    }
   }
 
   list() {
+    this.probe();
     const cutoff = Date.now() - 7000;
     const out = [];
     for (const [ip, item] of this.devices) {
@@ -141,6 +182,7 @@ class WifiDiscovery {
 
   close() {
     if (this.socket) { try { this.socket.close(); } catch {} this.socket = null; }
+    if (this.probeSocket) { try { this.probeSocket.close(); } catch {} this.probeSocket = null; }
     this.devices.clear();
   }
 }

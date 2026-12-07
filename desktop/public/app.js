@@ -23,6 +23,7 @@ let toastTimer = null;
 let focusTimer = null;
 let scanTimer = null;
 let scanning = false;
+let lastMicDevice = 'default';
 let lastUsbDevices = [];
 let lastWifiDevices = [];
 let lastDeviceSignature = '';
@@ -250,7 +251,11 @@ function sync(next) {
     if (document.activeElement !== $('quality') && status.quality) $('quality').value = status.quality;
     if (document.activeElement !== $('whiteBalance') && status.whiteBalance) $('whiteBalance').value = status.whiteBalance;
     if (document.activeElement !== $('rotationOverride') && Number.isInteger(status.rotationOverride)) $('rotationOverride').value = String(status.rotationOverride);
-    if (document.activeElement !== $('audio') && status.audioDevice) $('audio').value = status.audioDevice;
+    if (document.activeElement !== $('audio') && status.audioDevice) {
+      $('audio').value = status.audioDevice;
+      if (status.audioDevice !== 'off') lastMicDevice = status.audioDevice;
+    }
+    if (status.audioDevice) $('micToggle').checked = status.audioDevice !== 'off';
     if (document.activeElement !== $('audioMode') && status.audioMode) $('audioMode').value = status.audioMode;
     if (document.activeElement !== $('channels')) $('channels').value = String(status.audioChannels || 1);
     updateValues();
@@ -336,13 +341,15 @@ function render() {
   vuFill.style.setProperty('--vu', `${vuPct}%`);
   vuFill.style.setProperty('--vu-color', vuPct > 88 ? 'var(--danger)' : vuPct > 65 ? 'var(--warn)' : 'var(--accent)');
 
-  // Virtual camera switch
-  $('virtualSwitch').checked = !!virtual.enabled;
-  $('virtualSwitch').disabled = busy || (!virtual.enabled && !streaming);
+  // Virtual camera switch (never overwrite checked while an action is in flight)
+  if (!busy) $('virtualSwitch').checked = !!virtual.enabled;
+  $('virtualSwitch').disabled = busy || !connected;
   $('virtualStatus').textContent = virtual.error
     || (virtual.enabled
-      ? t('Active — choose “DroidVideo Camera” in your app.', 'Aktív — válaszd a „DroidVideo Camera” eszközt.')
-      : t('Turn on after starting video for Discord / Zoom / Teams.', 'Kapcsold be videó közben Discord / Zoom / Teams appokhoz.'));
+      ? (streaming
+        ? t('Active — choose “DroidVideo Camera” in Discord, Zoom, Teams or browser.', 'Aktív — válaszd a „DroidVideo Camera” eszközt Discordban, Zoomban vagy böngészőben.')
+        : t('Enabled — starts automatically with video.', 'Bekapcsolva — a videó indításakor automatikusan elindul.'))
+      : t('Turn on to use DroidVideo Camera in Discord, Zoom, Teams or browser.', 'Kapcsold be, hogy a DroidVideo Camera megjelenjen Discordban, Zoomban vagy böngészőben.'));
 
   // Wi-Fi link measurement (only shown when connected over Wi-Fi)
   $('wifiToolsCard').hidden = !connected || transport !== 'wifi';
@@ -374,9 +381,16 @@ function render() {
   $('autofocus').textContent = status?.autofocus === false ? t('Locked → Auto', 'Rögzítve → Auto') : 'Auto';
   $('torch').disabled = !streaming || busy || !camera?.torch;
 
-  for (const id of ['audio', 'audioMode', 'channels', 'refreshAudio']) $(id).disabled = busy || !connected;
+  const micOff = (status?.audioDevice || $('audio').value) === 'off';
+  $('micToggle').disabled = busy || !connected;
+  if (!busy) $('micToggle').checked = !micOff;
+  for (const id of ['audio', 'audioMode', 'channels', 'refreshAudio']) $(id).disabled = busy || !connected || (micOff && id !== 'audio' && id !== 'refreshAudio');
   $('audioStatus').textContent = status?.audio?.error
-    || (status?.audio?.routed ? `${t('Active', 'Aktív')}: ${status.audio.routed}` : t('Phone microphone is active in OBS automatically.', 'A telefon mikrofonja automatikusan működik az OBS-ben.'));
+    || (micOff
+      ? t('Video-only mode — mic & audio encoder off for lower latency and higher video headroom.', 'Csak videó mód — mikrofon és hangkódoló leállítva a gyorsabb, kisebb késleltetésű videóhoz.')
+      : status?.audio?.routed
+        ? `${t('Active', 'Aktív')}: ${status.audio.routed}`
+        : t('Phone microphone is active in OBS automatically.', 'A telefon mikrofonja automatikusan működik az OBS-ben.'));
 
   renderDevices(true);
 }
@@ -525,10 +539,13 @@ for (const id of ['setupCamStart', 'setupCamModal']) {
   $(id).addEventListener('click', () => installComponent('setup-camera', t('Windows virtual camera installed! Choose “DroidVideo Camera” in your video app.', 'Windows virtuális kamera telepítve! Válaszd a „DroidVideo Camera” eszközt.')));
 }
 
-$('virtualSwitch').addEventListener('change', () => action(async () => {
-  virtual = await api('virtual-camera', { enabled: $('virtualSwitch').checked });
-  sender.update({ ...await api('status'), virtualCamera: virtual });
-}));
+$('virtualSwitch').addEventListener('change', () => {
+  const want = $('virtualSwitch').checked;
+  action(async () => {
+    virtual = await api('virtual-camera', { enabled: want });
+    sender.update({ ...await api('status'), virtualCamera: virtual });
+  });
+});
 $('previewToggle').addEventListener('click', () => action(async () => sync(await api('preview', { enabled: !previewEnabled }))));
 $('gridToggle').addEventListener('click', () => {
   const on = $('gridOverlay').hidden;
@@ -546,13 +563,13 @@ $('camera').addEventListener('change', () => {
   render();
 });
 $('mode').addEventListener('change', () => { if (status?.phase === 'streaming') action(startVideo); });
-$('quality').addEventListener('change', () => action(async () => { status = await api('control', { quality: $('quality').value }); }));
-$('rotationOverride').addEventListener('change', () => action(async () => { status = await api('control', { rotationOverride: Number($('rotationOverride').value) }); }));
-$('mirror').addEventListener('change', () => action(async () => { status = await api('control', { mirror: $('mirror').checked }); }));
-$('stabilization').addEventListener('change', () => action(async () => { status = await api('control', { stabilization: $('stabilization').checked }); }));
-$('phonePreview').addEventListener('change', () => action(async () => { status = await api('control', { phonePreview: $('phonePreview').checked }); }));
-$('whiteBalance').addEventListener('change', () => action(async () => { status = await api('control', { whiteBalance: $('whiteBalance').value }); }));
-$('torch').addEventListener('change', () => action(async () => { status = await api('control', { torch: $('torch').checked }); }));
+$('quality').addEventListener('change', () => { const v = $('quality').value; action(async () => { status = await api('control', { quality: v }); }); });
+$('rotationOverride').addEventListener('change', () => { const v = Number($('rotationOverride').value); action(async () => { status = await api('control', { rotationOverride: v }); }); });
+$('mirror').addEventListener('change', () => { const v = $('mirror').checked; action(async () => { status = await api('control', { mirror: v }); }); });
+$('stabilization').addEventListener('change', () => { const v = $('stabilization').checked; action(async () => { status = await api('control', { stabilization: v }); }); });
+$('phonePreview').addEventListener('change', () => { const v = $('phonePreview').checked; action(async () => { status = await api('control', { phonePreview: v }); }); });
+$('whiteBalance').addEventListener('change', () => { const v = $('whiteBalance').value; action(async () => { status = await api('control', { whiteBalance: v }); }); });
+$('torch').addEventListener('change', () => { const v = $('torch').checked; action(async () => { status = await api('control', { torch: v }); }); });
 $('autofocus').addEventListener('click', () => action(async () => { status = await api('control', { autofocus: true }); }));
 
 for (const name of ['zoom', 'exposure']) {
@@ -577,11 +594,26 @@ $('video').addEventListener('click', event => {
   action(async () => { status = await api('control', { focusX: x, focusY: y }); });
 });
 
-for (const id of ['audio', 'audioMode', 'channels']) {
-  $(id).addEventListener('change', () => action(async () => {
-    await api('audio', { device: $('audio').value, mode: $('audioMode').value, channels: Number($('channels').value) });
+$('micToggle').addEventListener('change', () => {
+  const enable = $('micToggle').checked;
+  const device = enable ? (lastMicDevice && lastMicDevice !== 'off' ? lastMicDevice : 'default') : 'off';
+  action(async () => {
+    await api('audio', { device, mode: $('audioMode').value, channels: Number($('channels').value) });
     status = (await api('status')).status;
-  }));
+  });
+});
+
+for (const id of ['audio', 'audioMode', 'channels']) {
+  $(id).addEventListener('change', () => {
+    const device = $('audio').value;
+    if (device && device !== 'off') lastMicDevice = device;
+    const mode = $('audioMode').value;
+    const channels = Number($('channels').value);
+    action(async () => {
+      await api('audio', { device, mode, channels });
+      status = (await api('status')).status;
+    });
+  });
 }
 $('refreshAudio').addEventListener('click', () => action(refreshAudio));
 

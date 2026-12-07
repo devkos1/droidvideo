@@ -33,7 +33,8 @@ async function startServer(options = {}) {
   const usbRpc = options.phoneRequest || phoneRequest;
   const apkFile = options.apkPath || path.resolve(__dirname, '../android/app/build/outputs/apk/debug/app-debug.apk');
   const discovery = new WifiDiscovery(options.discoveryPort ?? (options.port === 0 ? -1 : 27191));
-  let cameraRequested=false,lastObs=0,decoderStarting=false,retryDecoderAt=0;
+  let cameraRequested=false,cameraPreferred=null,lastObs=0,decoderStarting=false,retryDecoderAt=0;
+  const shouldAutoCamera=()=>cameraPreferred===true||(cameraPreferred===null&&!!options.components?.status()?.cameraInstalled);
   const heartbeat=dgram.createSocket('udp4');
   let outputMonitor;
   let previewEnabled=true;
@@ -134,9 +135,12 @@ async function startServer(options = {}) {
       if (port !== controlPort) return;
       lastStatus = status; missed = 0;
       if (status.phase !== 'streaming' && status.phase !== 'starting') {
-        cameraRequested=false;if(virtual.status().enabled)virtual.stop();audioOutput.stop();
+        if(virtual.status().enabled)virtual.stop();audioOutput.stop();
         codecConfig = null;
         for (const client of tcpClients) client.destroy();
+      } else if (status.phase === 'streaming') {
+        if (!cameraRequested && shouldAutoCamera()) cameraRequested = true;
+        if (cameraRequested && !virtual.status().enabled) await maintainOutput();
       }
       sendState();
     } catch (e) {
@@ -165,7 +169,7 @@ async function startServer(options = {}) {
     let url;
     try { url = new URL(req.url, base); } catch { return json(400, { error: 'Invalid URL' }); }
     if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
-      return json(200, { token, obsSource:'DroidVideo Camera + Audio', version: '0.4.0', apkDownloadUrl: 'https://github.com/devkos1/droidvideo/releases/latest', hasBundledApk: fs.existsSync(apkFile) });
+      return json(200, { token, obsSource:'DroidVideo Camera + Audio', version: '0.4.1', apkDownloadUrl: 'https://github.com/devkos1/droidvideo/releases/latest', hasBundledApk: fs.existsSync(apkFile) });
     }
     if (url.pathname.startsWith('/api/')) {
       if (req.method !== 'POST' || req.headers['x-droidvideo-token'] !== token || (req.headers.origin && req.headers.origin !== base)) return json(403, { error: 'Invalid session' });
@@ -208,7 +212,7 @@ async function startServer(options = {}) {
                 try { cameras = await rpc(controlPort, '/cameras'); break; }
                 catch (e) { if (i === 5) throw new Error('Open DroidVideo on the phone and allow camera access. ' + e.message); await new Promise(r => setTimeout(r, 500)); }
               }
-              serial = pair ? pair.host : body.serial; connected = true; missed = 0;cameraCatalog=cameras.cameras;
+              serial = pair ? pair.host : body.serial; connected = true; missed = 0;cameraCatalog=cameras.cameras;cameraRequested = shouldAutoCamera();
               connectVideo(); await refreshStatus();
               if (body.autoStart && lastStatus?.phase !== 'streaming' && lastStatus?.phase !== 'starting') {
                 const cam = cameraCatalog.find(c => Array.isArray(c.modes) && c.modes.length);
@@ -231,11 +235,12 @@ async function startServer(options = {}) {
           case '/status': value = { ...state(),serial }; break;
           case '/virtual-camera':
             if(body.enabled) {
-              if(!connected||lastStatus?.phase!=='streaming')throw new Error('Start the video first.');
+              if(!connected)throw new Error('Connect the phone first.');
               if(options.components){await options.components.refresh();if(!options.components.status().cameraInstalled)await options.components.install('Camera');}
-              await virtual.start();cameraRequested=true;
-            }else {cameraRequested=false;await maintainOutput();}
-            value={...virtual.status(),enabled:cameraRequested};break;
+              if(lastStatus?.phase==='streaming')await virtual.start();
+              cameraPreferred=true;cameraRequested=true;
+            }else {cameraPreferred=false;cameraRequested=false;await maintainOutput();}
+            sendState();value={...virtual.status(),enabled:cameraRequested};break;
           case '/setup-microphone': case '/microphone':
             throw new Error('The native DroidVideo microphone driver is not available yet. Phone audio in OBS does not need a microphone driver.');
           case '/preview': setPreview(body.enabled);value=state();break;
@@ -244,7 +249,7 @@ async function startServer(options = {}) {
             setPreview(false);options.enterBackground();value=state();break;
           case '/setup-camera':
             if(!options.components)throw new Error('Open the Windows app to install the camera.');
-            value=await options.components.install('Camera');sendState();break;
+            value=await options.components.install('Camera');if(connected&&shouldAutoCamera()){cameraRequested=true;await maintainOutput();}sendState();break;
           case '/setup-obs':
             if(!options.components)throw new Error('Open the DroidVideo Windows app to install the OBS plug-in.');
             value=await options.components.install('OBS');sendState();break;
@@ -277,7 +282,11 @@ async function startServer(options = {}) {
               codecConfig = null;virtual.reset();if(route==='/start')audioOutput.reset();else audioOutput.stop();
               for (const client of ws.clients) client.waitingKey = true;
             }
-            value = await rpc(controlPort, route, body);lastStatus = await rpc(controlPort,'/status');if(route==='/stop'){cameraRequested=false;virtual.stop();audioOutput.stop();}await maintainOutput();sendState();break;
+            value = await rpc(controlPort, route, body);lastStatus = await rpc(controlPort,'/status');
+            if(route==='/audio'&&body.device==='off')audioOutput.stop();
+            if(route==='/start'&&shouldAutoCamera())cameraRequested=true;
+            if(route==='/stop'){virtual.stop();audioOutput.stop();}
+            await maintainOutput();sendState();break;
           default: return json(404, { error: 'Unknown endpoint' });
         }
         json(200, value);

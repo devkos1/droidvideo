@@ -75,6 +75,12 @@ public final class MainActivity extends Activity {
     private final ServiceConnection connection = new ServiceConnection() {
         public void onServiceConnected(ComponentName name, IBinder binder) {
             service = ((CameraService.LocalBinder) binder).service();
+            service.setQuitListener(() -> ui.post(() -> {
+                if (bound) { try { unbindService(connection); } catch (Exception ignored) {} bound = false; }
+                service = null;
+                loaded = false;
+                if (!isFinishing()) finishAndRemoveTask();
+            }));
             service.promoteMicrophone();
             if (service.engine == null) { toast(service.startupError); return; }
             if (preview.isAvailable() && visible) service.engine.attachPreview(preview);
@@ -506,8 +512,8 @@ public final class MainActivity extends Activity {
         String code = info.optString("formattedPin");
         lastWifiLink = info.optString("pairingUrl");
         wifiConnStatus.setText(ip.isEmpty()
-            ? t("● Connect to the same Wi-Fi network as your PC.", "● Csatlakozz ugyanarra a Wi-Fi-re, mint a számítógép.")
-            : t("✓ Connected to Wi-Fi (" + ip + ")", "✓ Wi-Fi csatlakozva (" + ip + ")"));
+            ? t("● Connect to Wi-Fi or turn on your phone's Mobile Hotspot.", "● Csatlakozz Wi-Fi-re, vagy kapcsold be a telefonos Mobil hotspotot.")
+            : t("✓ Wi-Fi / Hotspot ready (" + ip + ")", "✓ Wi-Fi / Hotspot kész (" + ip + ")"));
         wifiConnStatus.setTextColor(ip.isEmpty() ? WARN : ACCENT);
         wifiSettingsBtn.setVisibility(ip.isEmpty() ? View.VISIBLE : View.GONE);
         wifiShareBtn.setText(enabled ? t("Turn off Wi-Fi sharing", "Wi-Fi megosztás kikapcsolása") : t("Turn on Wi-Fi camera", "Wi-Fi kamera bekapcsolása"));
@@ -1182,7 +1188,7 @@ public final class MainActivity extends Activity {
         p.addView(toggle);
         gap(p, 6);
 
-        TextView hint = text(t("Connect both devices to the same Wi-Fi, then enter this 6-digit code on your PC:", "Csatlakozz ugyanarra a Wi-Fi-re, majd írd be ezt a 6 jegyű kódot a PC-n:"), 12, MUTED);
+        TextView hint = text(t("Connect both devices to the same Wi-Fi (or connect your PC to this phone's Mobile Hotspot), then enter this 6-digit code on your PC:", "Csatlakozz ugyanarra a Wi-Fi-re (vagy a PC-vel a telefon Mobil hotspotjára), majd írd be ezt a 6 jegyű kódot a PC-n:"), 12, MUTED);
         p.addView(hint);
         gap(p, 8);
 
@@ -1224,7 +1230,7 @@ public final class MainActivity extends Activity {
                     boolean on = n.optBoolean("enabled");
                     toggle.setChecked(on);
                     bigPin.setText(on ? n.optString("formattedPin") : "— — —");
-                    ipInfo.setText(n.optString("address").isEmpty() ? t("Not connected to Wi-Fi", "Nincs Wi-Fi kapcsolat") : "IP: " + n.optString("address"));
+                    ipInfo.setText(n.optString("address").isEmpty() ? t("Connect to Wi-Fi or turn on Hotspot", "Csatlakozz Wi-Fi-re vagy kapcsold be a Hotspotot") : "IP: " + n.optString("address"));
                     currentLink[0] = n.optString("pairingUrl");
                     copy.setEnabled(on && !currentLink[0].isEmpty());
                     toggle.setOnCheckedChangeListener((v, checked) -> {
@@ -1313,12 +1319,24 @@ public final class MainActivity extends Activity {
     protected void onStop() {
         visible = false;
         ui.removeCallbacks(poll);
-        if (service != null) service.engine.detachPreview(null);
+        CameraService current = service;
+        if (current != null) {
+            if (current.engine != null) current.engine.detachPreview(null);
+            boolean shouldExit = !current.isStreaming() && (isFinishing() || !current.isWifiEnabled());
+            if (shouldExit) {
+                current.setQuitListener(null);
+                if (bound) { try { unbindService(connection); } catch (Exception ignored) {} bound = false; }
+                service = null;
+                loaded = false;
+                current.shutdownNow();
+            }
+        }
         super.onStop();
     }
 
     protected void onDestroy() {
-        if (bound) unbindService(connection);
+        if (service != null) service.setQuitListener(null);
+        if (bound) { try { unbindService(connection); } catch (Exception ignored) {} bound = false; }
         worker.shutdownNow();
         super.onDestroy();
     }

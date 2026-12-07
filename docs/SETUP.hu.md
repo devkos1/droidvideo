@@ -6,8 +6,8 @@ Használj bármilyen Android 7.0+ telefont Windows webkameraként és mikrofonk�
 
 A [legújabb kiadásnál](https://github.com/devkos1/droidvideo/releases/latest) két fájl van:
 
-1. Nyisd meg a **DroidVideo-0.4.0-Windows.exe** fájlt a számítógépeden. Benne van az ADB, az OBS-bővítmény és a Windows virtuális kamera is — nem kell külön telepíteni semmit.
-2. Tedd fel a **DroidVideo-0.4.0-Android.apk** appot a telefonodra:
+1. Nyisd meg a **DroidVideo-0.4.1-Windows.exe** fájlt a számítógépeden. Benne van az ADB, az OBS-bővítmény és a Windows virtuális kamera is — nem kell külön telepíteni semmit.
+2. Tedd fel a **DroidVideo-0.4.1-Android.apk** appot a telefonodra:
    - olvasd be a Windows programban megjelenő **QR-kódot** a telefon kamerájával, **vagy**
    - dugd be a telefont USB-adatkábellel, és kattints fent a **Telefonos app telepítése (1 kattintás)** gombra.
 3. Nyisd meg a DroidVideót a telefonon: az **interaktív beállító** automatikusan ellenőrzi a kamera/mikrofon engedélyeket, az USB-hibakeresést (vagy a Wi-Fi-t), és gombnyomásra pontosan a megfelelő Android-beállításba ugrik.

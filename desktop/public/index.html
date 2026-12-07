@@ -262,7 +262,11 @@
             <h2 data-hu="Hang (Telefon mikrofonja)">Audio (Phone mic)</h2>
             <button type="button" id="refreshAudio" class="link-btn" data-hu="Frissítés">Refresh</button>
           </div>
-          <label for="audio" data-hu="Mikrofon">Microphone</label>
+          <div class="toggle-row">
+            <label for="micToggle" data-hu="Mikrofon (ki = gyorsabb videó)">Phone microphone (off = faster video)</label>
+            <input id="micToggle" class="toggle" type="checkbox" switch checked>
+          </div>
+          <label for="audio" data-hu="Bemenet">Input</label>
           <select id="audio"></select>
 
           <label for="audioMode" data-hu="Hang mód">Audio mode</label>
@@ -283,7 +287,7 @@
   </main>
 
   <footer class="footer">
-    <span data-hu="DroidVideo 0.4.0 · A kép és hang helyben marad, felhő nélkül.">DroidVideo 0.4.0 · Video and audio stay local. No cloud.</span>
+    <span data-hu="DroidVideo 0.4.1 · A kép és hang helyben marad, felhő nélkül.">DroidVideo 0.4.1 · Video and audio stay local. No cloud.</span>
     <button type="button" id="licenses" class="link-btn" data-hu="Licencek és forráskód">Licenses &amp; source</button>
   </footer>
 

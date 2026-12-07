@@ -86,7 +86,7 @@ export class CameraPlayer {
           const turn = this.rotation % 180 !== 0;
           this.onVideoFrame(frame);
           const now = performance.now();
-          if (!document.hidden && (!this.lastDraw || now - this.lastDraw >= 1000 / 24)) {
+          if (!document.hidden && (!this.lastDraw || now - this.lastDraw >= 1000 / 62)) {
             this.lastDraw = now;
             const scale = Math.min(1, 1280 / Math.max(frame.displayWidth, frame.displayHeight));
             const dw = Math.round(frame.displayWidth * scale), dh = Math.round(frame.displayHeight * scale);

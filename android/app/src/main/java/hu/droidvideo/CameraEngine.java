@@ -45,6 +45,7 @@ final class CameraEngine implements AutoCloseable {
     private boolean stabilization = true;
     private boolean mirror = false;
     private boolean phonePreviewEnabled = true;
+    private boolean videoOnlyMode = false;
     private int rotationOverride = -1; // -1 = auto, or 0/90/180/270
     private float zoom = 1;
     private int generation, rotation;
@@ -77,6 +78,22 @@ final class CameraEngine implements AutoCloseable {
     }
 
     void requestKey() { handler.post(this::keyFrame); }
+
+    void setVideoOnlyMode(boolean videoOnly) {
+        handler.post(() -> {
+            if (videoOnlyMode == videoOnly) return;
+            videoOnlyMode = videoOnly;
+            if (encoder != null && phase.equals("streaming")) {
+                try {
+                    MediaCodecInfo.VideoCapabilities caps = encoder.getCodecInfo().getCapabilitiesForType("video/avc").getVideoCapabilities();
+                    bitrate = caps.getBitrateRange().clamp(computeBitrate(width, fps, quality));
+                    Bundle params = new Bundle();
+                    params.putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitrate);
+                    encoder.setParameters(params);
+                } catch (Exception ignored) {}
+            }
+        });
+    }
 
     void attachPreview(TextureView view) {
         handler.post(() -> {
@@ -313,9 +330,10 @@ final class CameraEngine implements AutoCloseable {
         else if (w >= 1920) base = f >= 60 ? 20_000_000 : 12_000_000;
         else if (w >= 1280) base = f >= 60 ? 8_000_000 : 6_000_000;
         else base = 3_500_000;
-        if ("eco".equals(q)) return (int) (base * 0.6);
-        if ("studio".equals(q)) return (int) (base * 1.45);
-        return base;
+        double mult = "eco".equals(q) ? 0.6 : "studio".equals(q) ? 1.45 : 1.0;
+        // When phone mic is disabled, devote a little extra bitrate headroom to crisp video.
+        if (videoOnlyMode && !"eco".equals(q)) mult *= 1.12;
+        return (int) (base * mult);
     }
 
     private boolean supportsHighProfile(MediaCodecInfo.CodecCapabilities caps) {

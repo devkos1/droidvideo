@@ -5,6 +5,9 @@ const vm = require('node:vm');
 const path = require('node:path');
 const { pairWithPin, isPrivateIpv4 } = require('../lib/wifi.cjs');
 const { VirtualCamera } = require('../lib/virtual-camera.cjs');
+const { startServer } = require('../server.cjs');
+const net = require('node:net');
+const { once } = require('node:events');
 
 function loadQr() {
   const src = fs.readFileSync(path.resolve(__dirname, '../public/qr.js'), 'utf8')
@@ -71,4 +74,50 @@ test('virtual camera forwards mirror flag in bit 9 without breaking non-mirrored
   camera.encoded(1, Buffer.from([2]), { width: 1920, height: 1080, targetFps: 30, rotation: 0, mirror: true });
   assert.equal(writes.length, 1);
   assert.equal(writes[0].readUInt32LE(20), 1 | 256 | 512);
+});
+
+test('installed Windows virtual camera enables automatically on stream start and toggles cleanly', async t => {
+  let phase = 'idle', starts = 0, enabled = false;
+  const source = net.createServer(() => {});
+  source.listen(0, '127.0.0.1'); await once(source, 'listening');
+  const adb = { devices: async () => [{ serial: 'USB1', state: 'device', model: 'Phone' }], forward: async () => [42, source.address().port], disconnect: async () => {} };
+  const rpc = async (_, ep) => {
+    if (ep === '/cameras') return { cameras: [{ id: '0', label: 'Rear', modes: [{ id: '1920x1080@60' }] }] };
+    if (ep === '/start') phase = 'streaming';
+    if (ep === '/stop') phase = 'idle';
+    return { phase };
+  };
+  const components = { status: () => ({ available: true, cameraInstalled: true }), refresh: async () => components.status(), install: async () => components.status() };
+  const virtualCamera = { status: () => ({ enabled }), start: async () => { enabled = true; starts++; }, stop: () => { enabled = false; }, reset: () => {}, encoded: () => {} };
+  const server = await startServer({ port: 0, obsHeartbeatPort: 0, discoveryPort: -1, pipePath: process.platform === 'win32' ? '\\\\.\\pipe\\DroidVideo.VCamAuto-' + process.pid : '/tmp/dv-vcam-' + process.pid, adb, phoneRequest: rpc, components, virtualCamera });
+  t.after(async () => { await server.close(); await new Promise(r => source.close(r)); });
+  const boot = await fetch(server.url + '/api/bootstrap').then(r => r.json());
+  const post = (route, body = {}) => fetch(server.url + '/api/' + route, { method: 'POST', headers: { 'X-DroidVideo-Token': boot.token }, body: JSON.stringify(body) }).then(r => r.json());
+
+  await post('connect', { serial: 'USB1', autoStart: true });
+  const s1 = await post('status');
+  assert.equal(s1.virtualCamera.enabled, true);
+  assert.equal(enabled, true);
+  assert.equal(starts, 1);
+
+  const off = await post('virtual-camera', { enabled: false });
+  assert.equal(off.enabled, false);
+  assert.equal(enabled, false);
+
+  const on = await post('virtual-camera', { enabled: true });
+  assert.equal(on.enabled, true);
+  assert.equal(enabled, true);
+
+  await post('stop');
+  const stopped = await post('status');
+  assert.equal(stopped.virtualCamera.enabled, true, 'armed state stays enabled while idle');
+  assert.equal(enabled, false, 'helper process stops while idle');
+
+  await post('start', { cameraId: '0', mode: '1920x1080@60' });
+  assert.equal(enabled, true, 'helper restarts automatically on start');
+
+  await post('virtual-camera', { enabled: false });
+  await post('stop');
+  await post('start', { cameraId: '0', mode: '1920x1080@60' });
+  assert.equal(enabled, false, 'explicit off preference persists across restarts');
 });
