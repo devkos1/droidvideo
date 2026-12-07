@@ -298,6 +298,9 @@ function openAndroidTab() {
   $('tabAndroid').setAttribute('aria-selected', 'true');
   $('iosPanel').hidden = true;
   $('androidPanel').hidden = false;
+  if (iosInfo?.active && !connected) {
+    api('ios-stop').then(res => { iosInfo = res; }).catch(() => {});
+  }
 }
 
 function sync(next) {

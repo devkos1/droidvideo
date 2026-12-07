@@ -276,7 +276,7 @@ async function startServer(options = {}) {
             if (connecting) throw new Error('Connection is already in progress.');
             connecting = true;
             try {
-              await disconnect(); streamError = '';
+              await disconnect(); await ios.stop(); streamError = '';
               transport=body.transport==='wifi'?'wifi':'usb';
               if(transport==='wifi') {
                 if (body.pin && body.host) pair = await (options.pairWithPin || pairWithPin)(body.host, body.pin, body.fingerprint || null);

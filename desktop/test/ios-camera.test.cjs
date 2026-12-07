@@ -10,12 +10,12 @@ const { splitAnnexBConfig, makePacket } = require('../lib/ios-camera.cjs');
 const { startServer } = require('../server.cjs');
 
 test('pure-JS X.509 ECDSA P-256 self-signed certificate verifies with IP SANs', () => {
-  const created = createSelfSignedCert(['192.168.1.25', '10.56.30.176']);
+  const created = createSelfSignedCert(['192.168.1.25', '10.0.0.42']);
   const cert = new crypto.X509Certificate(created.cert);
   assert.equal(cert.verify(cert.publicKey), true);
   assert.match(cert.subject, /CN=DroidVideo Local Camera/);
   assert.match(cert.subjectAltName, /IP Address:192\.168\.1\.25/);
-  assert.match(cert.subjectAltName, /IP Address:10\.56\.30\.176/);
+  assert.match(cert.subjectAltName, /IP Address:10\.0\.0\.42/);
   assert.match(created.fingerprint, /^[a-f0-9]{64}$/);
 });
 
@@ -75,6 +75,16 @@ test('iOS HTTPS/WSS bridge authenticates token, routes H.264 to virtual camera a
     req.on('error', reject);
   });
   assert.equal(okStatus, 200);
+
+  // Reject cross-origin WebSocket upgrades even with a valid token.
+  await assert.rejects(new Promise((resolve, reject) => {
+    const badWs = new WebSocket(`wss://127.0.0.1:${iosInfo.port}/ios-ws?t=${iosInfo.token}`, {
+      rejectUnauthorized: false,
+      headers: { Origin: 'https://evil.invalid' }
+    });
+    badWs.once('open', () => { badWs.terminate(); resolve(); });
+    badWs.once('error', reject);
+  }));
 
   // Connect authenticated WSS client simulating iPhone Safari.
   const phoneWs = new WebSocket(`wss://127.0.0.1:${iosInfo.port}/ios-ws?t=${iosInfo.token}`, { rejectUnauthorized: false });

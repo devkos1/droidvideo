@@ -42,8 +42,15 @@ if($Component -eq 'Microphone'){
         $otherDll=if($obsMajor -ge 33){$legacyProgramDataDll}else{$modernDll}
         if(Test-Path -LiteralPath $otherDll){Remove-Item -LiteralPath $otherDll -Force}
         if($obsMajor -ge 33){
-            $oldBin=Join-Path $pluginDir 'bin'
-            if(Test-Path -LiteralPath $oldBin){try{Remove-Item -LiteralPath $oldBin -Recurse -Force}catch{}}
+            # Remove only empty non-reparse legacy directories; never recurse inside ProgramData.
+            foreach($dir in @((Join-Path $pluginDir 'bin\64bit'),(Join-Path $pluginDir 'bin'))){
+                if(Test-Path -LiteralPath $dir){
+                    try {
+                        $info=Get-Item -LiteralPath $dir -Force
+                        if(-not ($info.Attributes -band [IO.FileAttributes]::ReparsePoint)){[IO.Directory]::Delete($dir,$false)}
+                    } catch {}
+                }
+            }
         }
         New-Item -ItemType Directory -Force (Split-Path $targetDll -Parent),"$data\locale" | Out-Null
         Copy-Item -LiteralPath "$PSScriptRoot\droidvideo-obs.dll" -Destination $targetDll -Force

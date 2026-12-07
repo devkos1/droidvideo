@@ -67,6 +67,45 @@ function makePacket(flags, timestamp, payload) {
   return out;
 }
 
+function sanitizeStatus(raw, current) {
+  if (!raw || typeof raw !== 'object') return current;
+  const out = { ...current };
+  const str = (k, max = 64) => { if (typeof raw[k] === 'string') out[k] = raw[k].replace(/[\x00-\x1f]/g, '').slice(0, max); };
+  const bool = k => { if (typeof raw[k] === 'boolean') out[k] = raw[k]; };
+  const num = (k, min, max) => { if (typeof raw[k] === 'number' && Number.isFinite(raw[k])) out[k] = Math.max(min, Math.min(max, raw[k])); };
+  str('phase', 24); str('error', 200); str('deviceName', 64); str('cameraId', 128); str('mode', 32);
+  str('quality', 16); str('whiteBalance', 24); str('audioDevice', 64); str('audioMode', 16);
+  bool('mirror'); bool('stabilization'); bool('phonePreviewEnabled'); bool('torch'); bool('autofocus');
+  num('width', 0, 3840); num('height', 0, 3840); num('targetFps', 1, 120);
+  num('rotation', 0, 270); num('rotationOverride', -1, 270); num('zoom', 0.5, 20); num('exposure', -24, 24);
+  num('audioChannels', 1, 2); num('measuredFps', 0, 240); num('mbps', 0, 500); num('batteryPct', -1, 100);
+  if (raw.audio && typeof raw.audio === 'object') {
+    out.audio = {
+      level: typeof raw.audio.level === 'number' && Number.isFinite(raw.audio.level) ? Math.max(0, Math.min(1, raw.audio.level)) : 0,
+      routed: typeof raw.audio.routed === 'string' ? raw.audio.routed.replace(/[\x00-\x1f]/g, '').slice(0, 80) : '',
+      error: typeof raw.audio.error === 'string' ? raw.audio.error.replace(/[\x00-\x1f]/g, '').slice(0, 160) : ''
+    };
+  }
+  return out;
+}
+
+function sanitizeCameras(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 12).filter(c => c && typeof c.id === 'string').map(c => ({
+    id: c.id.slice(0, 128),
+    label: String(c.label || c.id).replace(/[\x00-\x1f]/g, '').slice(0, 64),
+    facing: c.facing === 'front' ? 'front' : 'rear',
+    modes: Array.isArray(c.modes) ? c.modes.slice(0, 16).filter(m => m && typeof m.id === 'string').map(m => ({
+      id: m.id.slice(0, 32), label: String(m.label || m.id).slice(0, 32),
+      width: Number(m.width) || 1920, height: Number(m.height) || 1080, fps: Number(m.fps) || 30
+    })) : [],
+    minZoom: Number.isFinite(c.minZoom) ? c.minZoom : 1,
+    maxZoom: Number.isFinite(c.maxZoom) ? c.maxZoom : 1,
+    focus: !!c.focus, torch: !!c.torch, stabilization: !!c.stabilization,
+    whiteBalances: ['auto'], exposureMin: 0, exposureMax: 0
+  }));
+}
+
 /**
  * Zero-install iOS / mobile browser Wi-Fi camera server.
  * Serves a self-signed HTTPS camera page + same-origin WSS binary/control bridge.
@@ -148,7 +187,9 @@ class IosCameraBridge {
       let url;
       try { url = new URL(req.url, `https://${req.headers.host || 'localhost'}`); } catch { socket.destroy(); return; }
       const provided = url.searchParams.get('t') || '';
-      const ok = url.pathname === '/ios-ws' && provided.length === this.token.length && crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(this.token));
+      const expectedOrigin = req.headers.host ? `https://${req.headers.host}` : '';
+      const originOk = !req.headers.origin || req.headers.origin === expectedOrigin;
+      const ok = originOk && url.pathname === '/ios-ws' && provided.length === this.token.length && crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(this.token));
       if (!ok) { socket.destroy(); return; }
       wss.handleUpgrade(req, socket, head, ws => this._attachClient(ws, req.socket.remoteAddress));
     });
@@ -230,22 +271,29 @@ class IosCameraBridge {
         }
         return;
       }
+      if (Buffer.byteLength(data) > 32768) return;
       try {
         const msg = JSON.parse(data.toString('utf8'));
         if (msg.type === 'hello') {
-          this.cameras = Array.isArray(msg.cameras) ? msg.cameras : [];
-          if (Array.isArray(msg.audioDevices) && msg.audioDevices.length) this.audioDevices = msg.audioDevices;
-          if (msg.status) this.status = { ...this.status, ...msg.status };
+          this.cameras = sanitizeCameras(msg.cameras);
+          if (Array.isArray(msg.audioDevices) && msg.audioDevices.length) {
+            this.audioDevices = msg.audioDevices.slice(0, 8).filter(d => d && typeof d.id === 'string')
+              .map(d => ({ id: d.id.slice(0, 32), label: String(d.label || d.id).replace(/[\x00-\x1f]/g, '').slice(0, 64) }));
+          }
+          if (msg.status) this.status = sanitizeStatus(msg.status, this.status);
           this.onConnect({ peerIp, cameras: this.cameras, status: this.status });
         } else if (msg.type === 'status' && msg.status) {
-          this.status = { ...this.status, ...msg.status };
+          this.status = sanitizeStatus(msg.status, this.status);
           this.onStatus(this.status);
         } else if (msg.type === 'reply' && this.pending.has(msg.id)) {
           const entry = this.pending.get(msg.id);
           this.pending.delete(msg.id);
           clearTimeout(entry.timer);
-          if (msg.error) entry.reject(new Error(msg.error));
-          else entry.resolve(msg.result || {});
+          if (msg.error) entry.reject(new Error(String(msg.error).slice(0, 200)));
+          else {
+            if (msg.result?.phase) this.status = sanitizeStatus(msg.result, this.status);
+            entry.resolve(msg.result || {});
+          }
         }
       } catch {}
     });
