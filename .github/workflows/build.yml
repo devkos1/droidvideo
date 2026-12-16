@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing release tag (e.g. v0.6.0) to attach Linux packages to'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -61,13 +66,14 @@ jobs:
             dist/linux/DroidVideo-*-Linux-*.tar.gz
             dist/linux/SHA256SUMS-Linux.txt
 
-      - name: Attach Linux packages to GitHub Release (on tag)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Attach Linux packages to GitHub Release (on tag or dispatch)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISPATCH_TAG: ${{ github.event.inputs.release_tag }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          TAG="${DISPATCH_TAG:-$GITHUB_REF_NAME}"
+          if [ -n "$TAG" ] && gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" \
               dist/linux/DroidVideo-*-Linux-*.AppImage \
               dist/linux/DroidVideo-*-Linux-*.deb \

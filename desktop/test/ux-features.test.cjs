@@ -67,7 +67,7 @@ test('PIN pairing validates private LAN IPv4 and 6-digit codes before opening a 
 
 test('virtual camera forwards mirror flag in bit 9 without breaking non-mirrored frames', () => {
   const writes = [];
-  const camera = new VirtualCamera('unused', () => {}, () => {});
+  const camera = new VirtualCamera('unused', () => {}, () => {}, { platform: 'win32' });
   camera.process = { stdin: { writableLength: 0, write: packet => writes.push(packet) } };
   const config = Buffer.from([0, 0, 0, 1, 0x67]);
   camera.encoded(2, config, { width: 1920, height: 1080, targetFps: 30, rotation: 0, mirror: true });

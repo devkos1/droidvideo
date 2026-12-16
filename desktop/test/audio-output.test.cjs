@@ -5,7 +5,7 @@ const {AudioOutput}=require('../lib/audio-output.cjs');
 
 function fixture(t,exists=()=>true){
   const children=[];
-  const output=new AudioOutput('fixture',()=>{},{exists,launch:()=>{
+  const output=new AudioOutput('fixture',()=>{},{platform:'win32',exists,launch:()=>{
     const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();
     child.stdin=new EventEmitter();child.stdin.writableLength=0;child.writes=[];
     child.stdin.write=data=>child.writes.push(data);child.stdin.end=()=>{};child.kill=()=>{};
