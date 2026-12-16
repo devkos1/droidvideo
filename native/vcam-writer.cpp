@@ -8,6 +8,12 @@ int main(int argc,char **argv){
     std::vector<uint8_t> input,chroma;
     uint32_t header[8];
     while(readAll(header,sizeof(header))){
+        if(header[0]==MAGIC_ADJUST&&header[1]==sizeof(VideoAdjust)){
+            VideoAdjust next{};if(!readAll(&next,sizeof(next)))break;
+            output.setAdjust(next);
+            if(ack){const char result=1;DWORD written;if(!WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),&result,1,&written,nullptr))break;}
+            continue;
+        }
         auto w=header[1],h=header[2],fps=header[3],fmt=header[4],sy=header[5],suv=header[6],angle=header[7];
         if(header[0]!=0x43565644||w<2||h<2||w>3840||h>3840||(w&1)||(h&1)||fps<1||fps>60||(fmt!=1&&fmt!=2)||sy!=w||suv!=(fmt==1?w:w/2)||(angle!=0&&angle!=90&&angle!=180&&angle!=270)){fprintf(stderr,"Invalid virtual-camera frame header\n");return 2;}
         const size_t ySize=size_t(w)*h,size=ySize*3/2;

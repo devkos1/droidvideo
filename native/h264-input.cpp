@@ -85,6 +85,7 @@ class Decoder {
         if(writeCpu(contiguous.data()))signalFrame(1);
     }
 public:
+    void setAdjust(const VideoAdjust &next){output.setAdjust(next);}
     void configure(UINT32 w,UINT32 h,UINT32 rate,UINT32 rotation,bool reset,bool flip){
         angle=rotation;mirror=flip;
         if(transform&&width==w&&height==h&&fps==rate){
@@ -142,6 +143,10 @@ int decodeH264(){
     try{
         Decoder decoder;signalFrame('R');uint32_t header[8];std::vector<uint8_t> bytes;
         while(readAll(header,sizeof(header))){
+            if(header[0]==MAGIC_ADJUST&&header[1]==sizeof(VideoAdjust)){
+                VideoAdjust next{};if(!readAll(&next,sizeof(next)))throw std::runtime_error("Incomplete picture control packet.");
+                decoder.setAdjust(next);continue;
+            }
             const auto w=header[1],h=header[2],rate=header[3],rotation=header[4],flags=header[5],size=header[6];
             if(header[0]!=0x43485644||w<48||h<48||w>3840||h>3840||(w&1)||(h&1)||rate<1||rate>60||rotation>270||rotation%90||size==0||size>16*1024*1024||(flags&~769U))throw std::runtime_error("Invalid encoded camera frame.");
             bytes.resize(size);if(!readAll(bytes.data(),size))throw std::runtime_error("Incomplete encoded camera frame.");

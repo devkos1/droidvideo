@@ -22,6 +22,8 @@
 #include "log.hpp"
 
 #include <strsafe.h>
+#include <cstdlib>
+#include <algorithm>
 
 namespace DShow {
 
@@ -94,6 +96,30 @@ STDMETHODIMP_(ULONG) OutputPin::Release()
 	return (ULONG)newRefs;
 }
 
+bool OutputPin::IsValidMediaType(const AM_MEDIA_TYPE *pmt) const
+{
+	if (!pmt || pmt->majortype != MEDIATYPE_Video || !pmt->pbFormat)
+		return false;
+	if (pmt->formattype != FORMAT_VideoInfo &&
+	    pmt->formattype != FORMAT_VideoInfo2)
+		return false;
+	VideoFormat vfmt = VideoFormat::Unknown;
+	if (!GetMediaTypeVFormat(*pmt, vfmt))
+		return false;
+	if (vfmt != VideoFormat::NV12 && vfmt != VideoFormat::I420 &&
+	    vfmt != VideoFormat::YUY2 && vfmt != VideoFormat::XRGB &&
+	    vfmt != VideoFormat::ARGB)
+		return false;
+	const BITMAPINFOHEADER *bmih = GetBitmapInfoHeader(*pmt);
+	if (!bmih)
+		return false;
+	int cx = bmih->biWidth;
+	int cy = abs(bmih->biHeight);
+	if (cx < 2 || cy < 2 || cx > 4096 || cy > 4096 || (cx & 1) || (cy & 1))
+		return false;
+	return true;
+}
+
 // IPin methods
 STDMETHODIMP OutputPin::Connect(IPin *pReceivePin, const AM_MEDIA_TYPE *pmt)
 {
@@ -101,37 +127,43 @@ STDMETHODIMP OutputPin::Connect(IPin *pReceivePin, const AM_MEDIA_TYPE *pmt)
 
 	PrintFunc(L"OutputPin::Connect");
 
+	if (!pReceivePin)
+		return E_POINTER;
+
 	if (filter->state == State_Running)
 		return VFW_E_NOT_STOPPED;
 
 	if (connectedPin)
 		return VFW_E_ALREADY_CONNECTED;
 
-	hr = pReceivePin->ReceiveConnection(this, mt);
-	if (FAILED(hr)) {
-#if 0 /* debug code to test caps on fail */
-		ComPtr<IEnumMediaTypes> enumMT;
-		pReceivePin->EnumMediaTypes(&enumMT);
-
-		if (enumMT) {
-			MediaTypePtr mt;
-			ULONG count = 0;
-
-			while (enumMT->Next(1, &mt, &count) == S_OK) {
-				int test = 0;
-				test = 1;
+	if (pmt && pmt->majortype != GUID_NULL) {
+		if (!IsValidMediaType(pmt))
+			return VFW_E_TYPE_NOT_ACCEPTED;
+		hr = pReceivePin->ReceiveConnection(this, pmt);
+		if (FAILED(hr))
+			return hr;
+		SetFormat(const_cast<AM_MEDIA_TYPE *>(pmt));
+	} else {
+		hr = pReceivePin->ReceiveConnection(this, mt);
+		if (FAILED(hr)) {
+			for (auto &candidate : mtList) {
+				hr = pReceivePin->ReceiveConnection(this, candidate);
+				if (SUCCEEDED(hr)) {
+					SetFormat(candidate);
+					break;
+				}
 			}
 		}
-#endif
-		return E_FAIL;
+		if (FAILED(hr))
+			return VFW_E_NO_ACCEPTABLE_TYPES;
 	}
 
 	if (!AllocateBuffers(pReceivePin, true)) {
+		pReceivePin->Disconnect();
 		return E_FAIL;
 	}
 
 	connectedPin = pReceivePin;
-	DSHOW_UNUSED(pmt);
 	return S_OK;
 }
 
@@ -222,11 +254,11 @@ STDMETHODIMP OutputPin::QueryId(LPWSTR *lpId)
 	return S_OK;
 }
 
-STDMETHODIMP OutputPin::QueryAccept(const AM_MEDIA_TYPE *)
+STDMETHODIMP OutputPin::QueryAccept(const AM_MEDIA_TYPE *pmt)
 {
 	PrintFunc(L"OutputPin::QueryAccept");
 
-	return S_OK;
+	return IsValidMediaType(pmt) ? S_OK : S_FALSE;
 }
 
 STDMETHODIMP OutputPin::EnumMediaTypes(IEnumMediaTypes **ppEnum)
@@ -326,18 +358,18 @@ STDMETHODIMP OutputPin::GetStreamCaps(int iIndex, AM_MEDIA_TYPE **ppmt,
 
 	VIDEO_STREAM_CONFIG_CAPS caps = {};
 	caps.guid = FORMAT_VideoInfo;
-	caps.MinFrameInterval = vih->AvgTimePerFrame;
-	caps.MaxFrameInterval = vih->AvgTimePerFrame;
+	caps.MinFrameInterval = std::min<REFERENCE_TIME>(166666, vih->AvgTimePerFrame);
+	caps.MaxFrameInterval = 1000000;
 	caps.MinOutputSize.cx = vih->bmiHeader.biWidth;
-	caps.MinOutputSize.cy = vih->bmiHeader.biHeight;
+	caps.MinOutputSize.cy = abs(vih->bmiHeader.biHeight);
 	caps.MaxOutputSize = caps.MinOutputSize;
 	caps.InputSize = caps.MinOutputSize;
 	caps.MinCroppingSize = caps.MinOutputSize;
 	caps.MaxCroppingSize = caps.MinOutputSize;
 	caps.CropGranularityX = vih->bmiHeader.biWidth;
-	caps.CropGranularityY = vih->bmiHeader.biHeight;
-	caps.MinBitsPerSecond = vih->dwBitRate;
-	caps.MaxBitsPerSecond = caps.MinBitsPerSecond;
+	caps.CropGranularityY = abs(vih->bmiHeader.biHeight);
+	caps.MinBitsPerSecond = vih->dwBitRate / 4;
+	caps.MaxBitsPerSecond = vih->dwBitRate;
 
 	*ppmt = pmt;
 
@@ -349,17 +381,23 @@ STDMETHODIMP OutputPin::SetFormat(AM_MEDIA_TYPE *pmt)
 {
 	PrintFunc(L"OutputPin::SetFormat");
 
-	if (pmt == nullptr)
+	if (!IsValidMediaType(pmt))
 		return VFW_E_INVALIDMEDIATYPE;
 
 	mt = pmt;
 
 	GetMediaTypeVFormat(mt, curVFormat);
 
-	VIDEOINFOHEADER *vih = reinterpret_cast<decltype(vih)>(mt->pbFormat);
-	curCX = vih->bmiHeader.biWidth;
-	curCY = vih->bmiHeader.biHeight;
-	curInterval = vih->AvgTimePerFrame;
+	const BITMAPINFOHEADER *bmih = GetBitmapInfoHeader(mt);
+	curCX = bmih->biWidth;
+	curCY = abs(bmih->biHeight);
+	curTopDown = bmih->biHeight < 0;
+	REFERENCE_TIME interval = 0;
+	if (mt->formattype == FORMAT_VideoInfo)
+		interval = reinterpret_cast<const VIDEOINFOHEADER *>(mt->pbFormat)->AvgTimePerFrame;
+	else if (mt->formattype == FORMAT_VideoInfo2)
+		interval = reinterpret_cast<const VIDEOINFOHEADER2 *>(mt->pbFormat)->AvgTimePerFrame;
+	curInterval = interval > 0 ? interval : (curInterval > 0 ? curInterval : 333333);
 
 	return S_OK;
 }
@@ -430,13 +468,15 @@ bool OutputPin::AllocateBuffers(IPin *target, bool connecting)
 	if (FAILED(hr))
 		return false;
 
-	VIDEOINFOHEADER *vih = reinterpret_cast<decltype(vih)>(mt->pbFormat);
+	const BITMAPINFOHEADER *bmih = GetBitmapInfoHeader(mt);
+	if (!bmih)
+		return false;
 
-	int cx = vih->bmiHeader.biWidth;
-	int cy = vih->bmiHeader.biHeight;
+	int cx = bmih->biWidth;
+	int cy = abs(bmih->biHeight);
 
 	WORD bits = VFormatBits(curVFormat);
-	bufSize = cx * cy * bits / 8;
+	bufSize = (size_t)cx * (size_t)cy * bits / 8;
 
 	ALLOCATOR_PROPERTIES props;
 
@@ -471,9 +511,12 @@ static MediaType CreateMediaType(VideoFormat format, int cx, int cy,
 	MediaType mt;
 
 	WORD bits = VFormatBits(format);
-	DWORD size = cx * cy * bits / 8;
+	uint64_t size64 = (uint64_t)cx * (uint64_t)cy * bits / 8ULL;
+	DWORD size = (DWORD)size64;
 	uint64_t rate =
-		(uint64_t)size * 10000000ULL / (uint64_t)interval * 8ULL;
+		interval > 0 ? (size64 * 10000000ULL / (uint64_t)interval * 8ULL) : 0;
+	if (rate > 0xFFFFFFFFULL)
+		rate = 0xFFFFFFFFULL;
 
 	VIDEOINFOHEADER *vih = mt.AllocFormat<VIDEOINFOHEADER>();
 	vih->bmiHeader.biSize = sizeof(vih->bmiHeader);
@@ -482,7 +525,10 @@ static MediaType CreateMediaType(VideoFormat format, int cx, int cy,
 	vih->bmiHeader.biPlanes = VFormatPlanes(format);
 	vih->bmiHeader.biBitCount = bits;
 	vih->bmiHeader.biSizeImage = size;
-	vih->bmiHeader.biCompression = VFormatToFourCC(format);
+	vih->bmiHeader.biCompression =
+		(format == VideoFormat::XRGB || format == VideoFormat::ARGB)
+			? BI_RGB
+			: VFormatToFourCC(format);
 	vih->rcSource.right = cx;
 	vih->rcSource.bottom = cy;
 	vih->rcTarget = vih->rcSource;

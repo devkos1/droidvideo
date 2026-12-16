@@ -669,6 +669,11 @@
     gap: 12px;
     padding: 13px 15px;
   }
+  .output-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   .switch-title {
     margin: 0;
     font-size: 14px;
@@ -787,6 +792,52 @@
     font-size: 11.5px;
     margin-block-start: 2px;
   }
+  .look-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    margin-block-end: 6px;
+  }
+  .look-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 6px;
+    border-radius: 6px;
+    text-align: center;
+  }
+  .look-btn:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+  .look-btn.active {
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .sub-divider {
+    block-size: 1px;
+    background: var(--border);
+    margin-block: 4px;
+  }
+  .profile-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .profile-row select {
+    flex: 1;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .sr-svg {
+    position: absolute;
+    inline-size: 0;
+    block-size: 0;
+    pointer-events: none;
+  }
 
   /* Native switch + clean Chromium fallback */
   input[type="checkbox"].toggle {
@@ -896,6 +947,12 @@
   }
   .dialog-head form[method="dialog"] {
     margin: 0;
+  }
+  .dialog-actions {
+    margin-block-start: 14px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
   }
 }
 

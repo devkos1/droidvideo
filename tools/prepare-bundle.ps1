@@ -11,7 +11,8 @@ Expand-Archive -LiteralPath $archive -DestinationPath $cache -Force
 # Only the ADB client/server and its USB libraries are distributed, not the SDK.
 foreach($file in @('adb.exe','AdbWinApi.dll','AdbWinUsbApi.dll','NOTICE.txt','source.properties')){Copy-Item -LiteralPath "$cache\platform-tools\$file" -Destination "$bundle\platform-tools" -Force}
 foreach($file in @('droidvideo-camera.dll','droidvideo-obs.dll','droidvideo-vcam-writer.exe','droidvideo-audio-bridge.exe')){Copy-Item -LiteralPath "$root\native\build\$file" -Destination "$bundle\native" -Force}
-foreach($file in @('Install-Components.ps1','COPYING-GPL-2.0.txt','COPYING-LGPL-2.1.txt','THIRD-PARTY.md')){Copy-Item -LiteralPath "$root\native\$file" -Destination "$bundle\native" -Force}
+if(Test-Path -LiteralPath "$root\native\build\droidvideo-camera-x86.dll"){Copy-Item -LiteralPath "$root\native\build\droidvideo-camera-x86.dll" -Destination "$bundle\native" -Force}
+foreach($file in @('Install-Components.ps1','Elevate-Setup.ps1','COPYING-GPL-2.0.txt','COPYING-LGPL-2.1.txt','THIRD-PARTY.md')){Copy-Item -LiteralPath "$root\native\$file" -Destination "$bundle\native" -Force}
 Copy-Item -Path "$root\native\data\locale\*.ini" -Destination "$bundle\native\data\locale" -Force
 Copy-Item -LiteralPath "$root\LICENSE" -Destination "$bundle\licenses\LICENSE-DroidVideo.txt" -Force
 foreach($file in @('COPYING-GPL-2.0.txt','COPYING-LGPL-2.1.txt','THIRD-PARTY.md')){Copy-Item -LiteralPath "$root\native\$file" -Destination "$bundle\licenses" -Force}

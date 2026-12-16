@@ -40,6 +40,7 @@ class OutputPin : public IPin, public IAMStreamConfig, public IKsPropertySet {
 	long long curInterval = 0;
 	int curCX = 0;
 	int curCY = 0;
+	bool curTopDown = false;
 	bool setSampleMediaType = false;
 
 	ComPtr<IPin> connectedPin;
@@ -114,6 +115,7 @@ public:
 	inline int GetCX() const { return curCX; }
 	inline int GetCY() const { return curCY; }
 	inline long long GetInterval() const { return curInterval; }
+	inline bool IsTopDown() const { return curTopDown; }
 
 	void AddVideoFormat(VideoFormat format, int cx, int cy,
 			    long long interval);
@@ -185,6 +187,7 @@ public:
 	inline int GetCX() const { return pin->GetCX(); }
 	inline int GetCY() const { return pin->GetCY(); }
 	inline long long GetInterval() const { return pin->GetInterval(); }
+	inline bool IsTopDown() const { return pin->IsTopDown(); }
 
 	inline void AddVideoFormat(VideoFormat format, int cx, int cy,
 				   long long interval)

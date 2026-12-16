@@ -42,6 +42,7 @@ class VCamFilter : public DShow::OutputFilter {
 	uint32_t filter_cx = 0;
 	uint32_t filter_cy = 0;
 	DShow::VideoFormat format;
+	bool top_down = false;
 	WinHandle thread_start;
 	WinHandle thread_stop;
 	volatile bool active = false;

@@ -39,7 +39,10 @@ else {
     app.setAppUserModelId('hu.droidvideo.desktop');
     try {
       const resourceRoot = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '../.build-deps/bundle');
+      const isWin = process.platform === 'win32';
+      const appIcon = path.join(__dirname, 'public', isWin ? 'icon.ico' : 'icon.png');
       const components = new Components(path.join(resourceRoot, 'native'), {
+        linuxScript: app.isPackaged ? path.join(resourceRoot, 'linux', 'install-v4l2loopback.sh') : path.resolve(__dirname, '../linux/install-v4l2loopback.sh'),
         chooseObsRoot: async () => {
           const choice = await dialog.showOpenDialog({ title: 'Choose the OBS Studio folder', properties: ['openDirectory'] });
           return choice.canceled ? null : choice.filePaths[0];
@@ -52,21 +55,23 @@ else {
         enterBackground: () => window?.hide(),
         openLicenses: () => shell.openPath(path.join(resourceRoot, 'licenses')),
         openDownload: () => shell.openExternal('https://github.com/devkos1/droidvideo/releases/latest'),
-        adbPath: path.join(resourceRoot, 'platform-tools', 'adb.exe'),
+        adbPath: isWin ? path.join(resourceRoot, 'platform-tools', 'adb.exe') : '',
         nativePath: path.join(resourceRoot, 'native'),
         apkPath: app.isPackaged ? path.join(resourceRoot, 'DroidVideo.apk') : undefined
       });
       window = new BrowserWindow({
         width: 1380, height: 900, minWidth: 1050, minHeight: 720, backgroundColor: '#101418',
-        title: 'DroidVideo', icon: path.join(__dirname, 'public', 'icon.ico'), autoHideMenuBar: true,
+        title: 'DroidVideo', icon: appIcon, autoHideMenuBar: true,
         webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false }
       });
       window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       window.webContents.on('will-navigate', (event, url) => { if (url !== backend.url + '/') event.preventDefault(); });
       await window.loadURL(backend.url);
-      tray = new Tray(path.join(__dirname, 'public', 'icon.ico'));
-      updateTrayMenu({});
-      tray.on('double-click', showWindow);
+      try {
+        tray = new Tray(appIcon);
+        updateTrayMenu({});
+        tray.on('double-click', showWindow);
+      } catch {}
       app.on('second-instance', showWindow);
       powerMonitor.on('lock-screen', () => { backend?.stopStreamingOnLock?.(); });
     } catch (e) { dialog.showErrorBox('DroidVideo – startup error', e.message); app.quit(); }

@@ -1,12 +1,10 @@
-# Ellenőrzési állapot – 0.5.1
+# Ellenőrzési állapot – 0.6.0
 
 A részletes angol tesztjelentés a [TESTING.md](TESTING.md) fájlban olvasható.
 
 ## Lefuttatott ellenőrzések
 
-- **34 asztali egységteszt** (`npm --prefix desktop test`): minden teszt sikeres (Pro mód manuális fókusz/ISO/zársebesség/rögzítés, ADB, szerver, QR-kód + Reed-Solomon, 6 jegyű Wi-Fi PIN, iPhone HTTPS/WSS + ECDSA X.509 tanúsítvány, Windows zároláskori leállítás, OBS 33+ plugin-útvonal, virtuális kamera, MPEG-TS, hang- és kamerakezelés).
-- **Natív videó + H.264 D3D11/szoftver dekódolás** (`verify-native.py`, `verify-h264.py`): 1080p60 és 4K30 hardveres és szoftveres dekódolás, DirectShow kamera és minden forgatási teszt sikeres.
-- **Natív hang és elkülönített OBS libobs teszt** (`verify-audio.py`, `verify-obs.py`): monó/sztereó 48 kHz AAC dekódolás, két egyidejű aktív OBS-forrás 1080p és 4K képpel + telefonos PCM hanggal, tiszta leállítással.
-- **Android fordítás és lint (`minSdk 24`, Android 7.0+):** `assembleDebug` és `lintDebug` hiba nélkül lefutott (`versionCode 11`, `versionName 0.5.1`).
-
-Valódi régi Android 7–11 készülékeken végzett tartós 4K/1080p teszt és tiszta Windows gépen futtatott rendszergazdai telepítés továbbra is felhasználói próbát igényel.
+- **38 asztali egységteszt** (`npm --prefix desktop test`): minden teszt sikeres (tiszta `-File` telepítés `-EncodedCommand` nélkül, kamera DLL frissítés, Camo `/api/video-adjust` és DVPC bináris csomag, Linux `v4l2loopback` + valós `ffmpeg` filtergraph futtatás, Pro mód, iPhone HTTPS/WSS, OBS 33+, QR/PIN).
+- **Natív DirectShow, Camo NV12 képfeldolgozó és PE ellenőrzés** (`verify-native.py`): 4K30 és 1080p60 minden formátumban (`NV12`, `YUY2`, `I420`, `RGB32`), `SetFormat`/`QueryAccept`, 16 forgatási teszt, élő Camo képfeldolgozás (B&W, fényerő, függőleges tükrözés, 2× digitális zoom+pan, meleg színhőmérséklet) és `/GUARD:CF` + `VERSIONINFO` mind az 5 x64/x86 binárison.
+- **Natív H.264 D3D11/szoftver, 48 kHz AAC és elkülönített OBS libobs** (`verify-h264.py`, `verify-audio.py`, `verify-obs.py`): mind sikeres.
+- **Android fordítás és lint (`minSdk 24`, Android 7.0+):** `assembleDebug` és `lintDebug` hiba nélkül lefutott (`versionCode 12`, `versionName 0.6.0`).

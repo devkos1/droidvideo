@@ -1,8 +1,12 @@
 {
   "name": "droidvideo",
-  "version": "0.5.1",
-  "description": "Open-source Android USB and Wi-Fi camera with audio, OBS plug-in and Windows virtual camera",
-  "author": "devkos1",
+  "version": "0.6.0",
+  "description": "Open-source Android & iPhone USB/Wi-Fi webcam and microphone for Windows, Linux, and OBS Studio",
+  "homepage": "https://github.com/devkos1/droidvideo",
+  "author": {
+    "name": "devkos1",
+    "email": "53111271+devkos1@users.noreply.github.com"
+  },
   "license": "MIT",
   "private": true,
   "main": "main.cjs",
@@ -10,7 +14,9 @@
     "start": "electron .",
     "server": "node server.cjs",
     "test": "node --test test/*.test.cjs",
-    "dist": "electron-builder --win portable --x64"
+    "dist": "electron-builder --win zip portable --x64",
+    "dist:zip": "electron-builder --win zip --x64",
+    "dist:linux": "electron-builder --linux AppImage deb tar.gz --x64"
   },
   "dependencies": {
     "ws": "^8.22.0"
@@ -22,6 +28,7 @@
   "build": {
     "appId": "hu.droidvideo.desktop",
     "productName": "DroidVideo",
+    "copyright": "Copyright (c) 2026 devkos1",
     "directories": {
       "output": "../dist/windows"
     },
@@ -32,26 +39,78 @@
       "public/**",
       "package.json"
     ],
-    "extraResources": [
-      {
-        "from": "../android/app/build/outputs/apk/debug/app-debug.apk",
-        "to": "DroidVideo.apk"
-      },
-      {
-        "from": "../.build-deps/bundle",
-        "to": ".",
-        "filter": [
-          "**/*"
-        ]
-      }
-    ],
     "win": {
-      "target": "portable",
+      "target": [
+        {
+          "target": "zip",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
       "icon": "public/icon.ico",
-      "signExecutable": false
+      "artifactName": "DroidVideo-${version}-Windows-${arch}.${ext}",
+      "signExecutable": false,
+      "extraResources": [
+        {
+          "from": "../android/app/build/outputs/apk/debug/app-debug.apk",
+          "to": "DroidVideo.apk"
+        },
+        {
+          "from": "../.build-deps/bundle",
+          "to": ".",
+          "filter": [
+            "**/*"
+          ]
+        }
+      ]
     },
     "portable": {
       "artifactName": "DroidVideo-${version}-Windows.exe"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb",
+        "tar.gz"
+      ],
+      "icon": "public/icon.png",
+      "category": "AudioVideo",
+      "executableName": "droidvideo",
+      "synopsis": "Use your Android phone or iPhone as a Linux webcam and OBS camera",
+      "artifactName": "DroidVideo-${version}-Linux-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "../android/app/build/outputs/apk/debug/app-debug.apk",
+          "to": "DroidVideo.apk"
+        },
+        {
+          "from": "../linux",
+          "to": "linux",
+          "filter": [
+            "**/*"
+          ]
+        },
+        {
+          "from": "../LICENSE",
+          "to": "licenses/LICENSE-DroidVideo.txt"
+        },
+        {
+          "from": "../docs/THIRD-PARTY.md",
+          "to": "licenses/BUNDLED-SOFTWARE.md"
+        }
+      ]
+    },
+    "deb": {
+      "depends": [
+        "ffmpeg"
+      ],
+      "recommends": [
+        "adb",
+        "v4l2loopback-dkms"
+      ]
     }
   }
 }

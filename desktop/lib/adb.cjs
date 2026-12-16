@@ -17,10 +17,13 @@ class Adb {
   constructor(bundledPath = '', execute = exec) { this.execute = execute; this.bundledPath = bundledPath; this.customPath = ''; this.serial = null; this.ports = []; }
   executable() {
     if (this.customPath) return this.customPath;
+    const bin = process.platform === 'win32' ? 'adb.exe' : 'adb';
     const candidates = [this.bundledPath, process.env.ADB_PATH,
-      process.env.ANDROID_HOME && path.join(process.env.ANDROID_HOME, 'platform-tools', 'adb.exe'),
-      process.env.ANDROID_SDK_ROOT && path.join(process.env.ANDROID_SDK_ROOT, 'platform-tools', 'adb.exe'),
-      process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk', 'platform-tools', 'adb.exe')];
+      process.env.ANDROID_HOME && path.join(process.env.ANDROID_HOME, 'platform-tools', bin),
+      process.env.ANDROID_SDK_ROOT && path.join(process.env.ANDROID_SDK_ROOT, 'platform-tools', bin),
+      process.platform === 'win32' && process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk', 'platform-tools', bin),
+      process.platform !== 'win32' && '/usr/bin/adb',
+      process.platform !== 'win32' && '/usr/local/bin/adb'];
     return candidates.find(p => p && fs.existsSync(p)) || 'adb';
   }
   async run(args, timeout = 10000) {
@@ -30,7 +33,7 @@ class Adb {
       if (/Error type \d|Error:|Failure \[/i.test(stdout)) throw new Error(stdout.trim());
       return stdout.trim();
     } catch (error) {
-      if (error.code === 'ENOENT') throw new Error('ADB was not found. Install Android Platform-Tools and set the adb.exe path.');
+      if (error.code === 'ENOENT') throw new Error(process.platform === 'win32' ? 'ADB was not found. Install Android Platform-Tools and set the adb.exe path.' : 'ADB was not found. Install android-tools / adb (e.g. sudo apt install adb).');
       throw new Error(friendlyAdbError((error.stderr || error.stdout || error.message).trim()));
     }
   }

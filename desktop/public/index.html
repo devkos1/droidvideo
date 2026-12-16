@@ -102,7 +102,7 @@
               </div>
               <div class="inline-form single">
                 <div class="grow">
-                  <label for="adbPath" data-hu="Saját adb.exe útvonala (opcionális)">Custom adb.exe path (optional)</label>
+                  <label id="adbPathLabel" for="adbPath" data-hu="Saját adb.exe útvonala (opcionális)">Custom adb.exe path (optional)</label>
                   <input id="adbPath" type="text" placeholder="C:\platform-tools\adb.exe">
                 </div>
                 <button type="button" id="saveAdb" class="btn subtle" data-hu="Mentés">Save</button>
@@ -122,7 +122,7 @@
                 <strong>OBS Studio</strong>
                 <span class="badge" id="obsBadgeStart">—</span>
               </div>
-              <p class="muted-text" data-hu="Kép + telefonos hang, legkisebb terheléssel (4K-hoz is ajánlott). OBS-ben: Források → + → DroidVideo Camera + Audio.">Video + phone audio with lowest overhead (best for 4K). In OBS: Sources → + → DroidVideo Camera + Audio.</p>
+              <p id="obsHintStart" class="muted-text" data-hu="Kép + telefonos hang, legkisebb terheléssel (4K-hoz is ajánlott). OBS-ben: Források → + → DroidVideo Camera + Audio.">Video + phone audio with lowest overhead (best for 4K). In OBS: Sources → + → DroidVideo Camera + Audio.</p>
             </div>
             <button type="button" id="setupObsStart" class="btn subtle" data-hu="Telepítés">Install</button>
           </div>
@@ -130,10 +130,10 @@
           <div class="output-item">
             <div>
               <div class="output-title">
-                <strong data-hu="Windows virtuális kamera">Windows virtual camera</strong>
+                <strong id="vcamTitleStart" data-hu="Windows virtuális kamera">Windows virtual camera</strong>
                 <span class="badge" id="camBadgeStart">—</span>
               </div>
-              <p class="muted-text" data-hu="Discord, Zoom, Teams, Meet és más kameraappokhoz. Válaszd a „DroidVideo Camera” eszközt.">For Discord, Zoom, Teams, Meet and other camera apps. Select “DroidVideo Camera”.</p>
+              <p id="vcamHintStart" class="muted-text" data-hu="Discord, Zoom, Teams, Meet és más kameraappokhoz. Válaszd a „DroidVideo Camera” eszközt.">For Discord, Zoom, Teams, Meet and other camera apps. Select “DroidVideo Camera”.</p>
             </div>
             <button type="button" id="setupCamStart" class="btn subtle" data-hu="Telepítés">Install</button>
           </div>
@@ -185,7 +185,7 @@
                 <strong>OBS Studio</strong>
                 <span class="badge" id="obsBadgeLive">—</span>
               </div>
-              <p class="muted-text" data-hu="Források → + → DroidVideo Camera + Audio (kép + hang)">Sources → + → DroidVideo Camera + Audio (video + audio)</p>
+              <p id="obsHintLive" class="muted-text" data-hu="Források → + → DroidVideo Camera + Audio (kép + hang)">Sources → + → DroidVideo Camera + Audio (video + audio)</p>
             </div>
             <button type="button" id="setupObsLive" class="btn subtle" data-hu="Telepítés">Setup</button>
           </div>
@@ -193,11 +193,14 @@
           <div class="card output-mini">
             <div>
               <div class="output-title">
-                <label for="virtualSwitch" class="switch-title" data-hu="Windows virtuális kamera">Windows virtual camera</label>
+                <label id="vcamTitleLive" for="virtualSwitch" class="switch-title" data-hu="Windows virtuális kamera">Windows virtual camera</label>
               </div>
               <p id="virtualStatus" class="muted-text"></p>
             </div>
-            <input id="virtualSwitch" class="toggle" type="checkbox" switch>
+            <div class="output-actions">
+              <button type="button" id="updateCamLive" class="btn subtle small" hidden data-hu="Frissítés">Update</button>
+              <input id="virtualSwitch" class="toggle" type="checkbox" switch>
+            </div>
           </div>
         </div>
 
@@ -290,6 +293,103 @@
             <input id="torch" class="toggle" type="checkbox" switch>
           </div>
 
+          <details id="imageDetails" class="pro-details">
+            <summary class="pro-summary">
+              <span data-hu="Kép és képkivágás · Színek">Image &amp; Framing · Color</span>
+              <span id="imageBadge" class="pro-badge mono">Natural</span>
+            </summary>
+            <div class="pro-body">
+              <div class="look-grid" role="group" aria-label="Color look presets">
+                <button type="button" class="look-btn active" data-look="natural" data-hu="Natúr">Natural</button>
+                <button type="button" class="look-btn" data-look="crisp" data-hu="Éles">Crisp</button>
+                <button type="button" class="look-btn" data-look="warm" data-hu="Meleg">Warm</button>
+                <button type="button" class="look-btn" data-look="cool" data-hu="Hűvös">Cool</button>
+                <button type="button" class="look-btn" data-look="cinema" data-hu="Mozi">Cinema</button>
+                <button type="button" class="look-btn" data-look="bw" data-hu="Fekete-fehér">B&amp;W</button>
+              </div>
+
+              <div class="range-head">
+                <label for="adjBrightness" data-hu="Fényerő">Brightness</label>
+                <output id="adjBrightnessVal">0</output>
+              </div>
+              <input id="adjBrightness" type="range" min="-50" max="50" step="1" value="0">
+
+              <div class="range-head">
+                <label for="adjContrast" data-hu="Kontraszt">Contrast</label>
+                <output id="adjContrastVal">0</output>
+              </div>
+              <input id="adjContrast" type="range" min="-50" max="50" step="1" value="0">
+
+              <div class="range-head">
+                <label for="adjGamma" data-hu="Gamma / középtónus">Gamma / Midtones</label>
+                <output id="adjGammaVal">0</output>
+              </div>
+              <input id="adjGamma" type="range" min="-50" max="50" step="1" value="0">
+
+              <div class="range-head">
+                <label for="adjSaturation" data-hu="Telítettség">Saturation</label>
+                <output id="adjSaturationVal">0</output>
+              </div>
+              <input id="adjSaturation" type="range" min="-100" max="100" step="1" value="0">
+
+              <div class="range-head">
+                <label for="adjTemperature" data-hu="Színhőmérséklet">Temperature</label>
+                <output id="adjTemperatureVal">0</output>
+              </div>
+              <input id="adjTemperature" type="range" min="-50" max="50" step="1" value="0">
+
+              <div class="range-head">
+                <label for="adjTint" data-hu="Árnyalat (Zöld ↔ Bíbor)">Tint (Green ↔ Magenta)</label>
+                <output id="adjTintVal">0</output>
+              </div>
+              <input id="adjTint" type="range" min="-50" max="50" step="1" value="0">
+
+              <div class="range-head">
+                <label for="adjSharpness" data-hu="Élesség">Sharpness</label>
+                <output id="adjSharpnessVal">0</output>
+              </div>
+              <input id="adjSharpness" type="range" min="0" max="100" step="1" value="0">
+
+              <div class="sub-divider"></div>
+
+              <div class="range-head">
+                <label for="adjDigitalZoom" data-hu="Digitális zoom és kivágás">Digital zoom &amp; crop</label>
+                <output id="adjDigitalZoomVal">1.00×</output>
+              </div>
+              <input id="adjDigitalZoom" type="range" min="1" max="4" step="0.05" value="1">
+
+              <div class="range-head">
+                <label for="adjPanX" data-hu="Eltolás X (Balra ↔ Jobbra)">Pan X (Left ↔ Right)</label>
+                <output id="adjPanXVal">0%</output>
+              </div>
+              <input id="adjPanX" type="range" min="-100" max="100" step="1" value="0">
+
+              <div class="range-head">
+                <label for="adjPanY" data-hu="Eltolás Y (Fel ↔ Le)">Pan Y (Up ↔ Down)</label>
+                <output id="adjPanYVal">0%</output>
+              </div>
+              <input id="adjPanY" type="range" min="-100" max="100" step="1" value="0">
+
+              <div class="toggle-row">
+                <label for="adjFlipV" data-hu="Függőleges tükrözés (fejjel lefelé)">Flip vertically (upside down)</label>
+                <input id="adjFlipV" class="toggle" type="checkbox" switch>
+              </div>
+
+              <div class="pro-actions">
+                <button type="button" id="resetImageBtn" class="btn subtle small" data-hu="Kép visszaállítása">Reset image &amp; framing</button>
+              </div>
+
+              <div class="sub-divider"></div>
+              <label for="profileSelect" data-hu="Mentett kameraprofilok">Saved camera profiles</label>
+              <div class="profile-row">
+                <select id="profileSelect"></select>
+                <button type="button" id="saveProfileBtn" class="btn subtle small" data-hu="Mentés">Save</button>
+                <button type="button" id="deleteProfileBtn" class="btn ghost small" title="Delete profile" aria-label="Delete profile">×</button>
+              </div>
+              <p class="muted-text" data-hu="Minden kép- és kivágásbeállítás élőben megy az OBS-be és a virtuális kamerába is.">All color and framing adjustments apply live to preview, OBS, and virtual camera.</p>
+            </div>
+          </details>
+
           <details id="proDetails" class="pro-details">
             <summary class="pro-summary">
               <span data-hu="Pro mód · Fókusz és expozíció">Pro mode · Focus &amp; Exposure</span>
@@ -380,11 +480,26 @@
   </main>
 
   <footer class="footer">
-    <span data-hu="DroidVideo 0.5.1 · A kép és hang helyben marad, felhő nélkül.">DroidVideo 0.5.1 · Video and audio stay local. No cloud.</span>
+    <span data-hu="DroidVideo 0.6.0 · A kép és hang helyben marad, felhő nélkül.">DroidVideo 0.6.0 · Video and audio stay local. No cloud.</span>
     <button type="button" id="licenses" class="link-btn" data-hu="Licencek és forráskód">Licenses &amp; source</button>
   </footer>
 
   <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- GPU-accelerated SVG color & sharpen filter matching native NV12 output -->
+  <svg id="dvFilterSvg" class="sr-svg" aria-hidden="true">
+    <defs>
+      <filter id="dvColorFilter" color-interpolation-filters="sRGB">
+        <feComponentTransfer>
+          <feFuncR id="dvFuncR" type="gamma" amplitude="1" exponent="1" offset="0"/>
+          <feFuncG id="dvFuncG" type="gamma" amplitude="1" exponent="1" offset="0"/>
+          <feFuncB id="dvFuncB" type="gamma" amplitude="1" exponent="1" offset="0"/>
+        </feComponentTransfer>
+        <feColorMatrix id="dvColorMatrix" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/>
+        <feConvolveMatrix id="dvSharpenMatrix" order="3" kernelMatrix="0 0 0 0 1 0 0 0 0" preserveAlpha="true"/>
+      </filter>
+    </defs>
+  </svg>
 
   <!-- Setup / Help modal (opened only when user clicks Setup / Help) -->
   <dialog id="setupDialog" closedby="any" aria-labelledby="setupDialogTitle">
@@ -402,7 +517,7 @@
       </div>
       <div class="output-item">
         <div>
-          <strong data-hu="Windows virtuális kamera">Windows virtual camera</strong>
+          <strong id="vcamTitleModal" data-hu="Windows virtuális kamera">Windows virtual camera</strong>
           <p id="setupCamStatus" class="muted-text"></p>
         </div>
         <button type="button" id="setupCamModal" class="btn subtle" data-hu="Kamera telepítése">Install camera</button>
@@ -416,6 +531,21 @@
         </div>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="profileDialog" closedby="any" aria-labelledby="profileDialogTitle">
+    <div class="dialog-head">
+      <h1 id="profileDialogTitle" data-hu="Kameraprofil mentése">Save camera profile</h1>
+      <form method="dialog"><button class="btn ghost small" aria-label="Close">×</button></form>
+    </div>
+    <form id="profileForm" method="dialog">
+      <label for="profileNameInput" data-hu="Profil neve (pl. Íróasztal, Felülnézet, Esti)">Profile name (e.g. Desk, Overhead, Night)</label>
+      <input id="profileNameInput" type="text" maxlength="40" autocomplete="off" placeholder="Studio">
+      <div class="dialog-actions">
+        <button type="button" id="cancelProfileBtn" class="btn subtle" data-hu="Mégse">Cancel</button>
+        <button type="submit" id="confirmProfileBtn" class="btn primary" data-hu="Mentés">Save</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="errorDialog" role="alertdialog" closedby="any" aria-labelledby="errorTitle" aria-describedby="errorMessage">

@@ -4,6 +4,8 @@
 #include <shlobj_core.h>
 #include <strsafe.h>
 #include <inttypes.h>
+#include <vector>
+#include <tuple>
 
 using namespace DShow;
 
@@ -14,87 +16,102 @@ extern volatile long locks;
 
 /* ========================================================================= */
 
+static enum target_format to_target_format(VideoFormat fmt, bool top_down)
+{
+	if (fmt == VideoFormat::I420)
+		return TARGET_FORMAT_I420;
+	if (fmt == VideoFormat::YUY2)
+		return TARGET_FORMAT_YUY2;
+	if (fmt == VideoFormat::XRGB || fmt == VideoFormat::ARGB)
+		return top_down ? TARGET_FORMAT_RGB32_TOPDOWN : TARGET_FORMAT_RGB32;
+	return TARGET_FORMAT_NV12;
+}
+
 VCamFilter::VCamFilter() : OutputFilter()
 {
 	thread_start = CreateEvent(nullptr, true, false, nullptr);
 	thread_stop = CreateEvent(nullptr, true, false, nullptr);
 
 	format = VideoFormat::NV12;
-    AddVideoFormat(VideoFormat::NV12, 1920, 1080, 166666);
-    AddVideoFormat(VideoFormat::NV12, 3840, 2160, 333333);
-    AddVideoFormat(VideoFormat::NV12, 1920, 1080, 333333);
-    SetVideoFormat(VideoFormat::NV12, 1920, 1080, 333333);
-    obs_cx = 1920; obs_cy = 1080; obs_interval = 333333;
-
 	placeholder.scaled_data = nullptr;
-
-	/* ---------------------------------------- */
-	/* detect if this filter is within obs      */
-
-	wchar_t file[MAX_PATH];
-	if (!GetModuleFileNameW(nullptr, file, MAX_PATH)) {
-		file[0] = 0;
-	}
-
-#ifdef _WIN64
-	const wchar_t *obs_process = L"obs64.exe";
-#else
-	const wchar_t *obs_process = L"obs32.exe";
-#endif
-
 	in_obs = false; // Separate DroidVideo queue: safe to capture in OBS.
 
-	/* ---------------------------------------- */
-	/* add last/current obs res/interval        */
-
-	uint32_t new_obs_cx = obs_cx;
-	uint32_t new_obs_cy = obs_cy;
-	uint64_t new_obs_interval = obs_interval;
+	uint32_t active_cx = 1920;
+	uint32_t active_cy = 1080;
+	uint64_t active_interval = 333333;
 
 	vq = video_queue_open();
 	if (vq) {
 		if (video_queue_state(vq) == SHARED_QUEUE_STATE_READY) {
-			video_queue_get_info(vq, &new_obs_cx, &new_obs_cy, &new_obs_interval);
+			video_queue_get_info(vq, &active_cx, &active_cy, &active_interval);
 		}
-
-		/* don't keep it open until the filter actually starts */
 		video_queue_close(vq);
 		vq = nullptr;
 	} else {
 		wchar_t res_file[MAX_PATH];
-		SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, SHGFP_TYPE_CURRENT, res_file);
-		StringCbCat(res_file, sizeof(res_file), L"\\droidvideo-virtualcam.txt");
-
-		HANDLE file = CreateFileW(res_file, GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-		if (file) {
-			char res[128];
-			DWORD len = 0;
-
-			if (ReadFile(file, res, sizeof(res) - 1, &len, nullptr)) {
-				res[len] = 0;
-				int vals = sscanf(res, "%" PRIu32 "x%" PRIu32 "x%" PRIu64, &new_obs_cx, &new_obs_cy,
-						  &new_obs_interval);
-				if (vals != 3) {
-					new_obs_cx = obs_cx;
-					new_obs_cy = obs_cy;
-					new_obs_interval = obs_interval;
+		if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, SHGFP_TYPE_CURRENT, res_file))) {
+			StringCbCatW(res_file, sizeof(res_file), L"\\droidvideo-virtualcam.txt");
+			HANDLE hfile = CreateFileW(res_file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+						   OPEN_EXISTING, 0, nullptr);
+			if (hfile != INVALID_HANDLE_VALUE) {
+				char res[128];
+				DWORD len = 0;
+				if (ReadFile(hfile, res, sizeof(res) - 1, &len, nullptr)) {
+					res[len] = 0;
+					uint32_t rcx = 0, rcy = 0;
+					uint64_t rint = 0;
+					if (sscanf(res, "%" PRIu32 "x%" PRIu32 "x%" PRIu64, &rcx, &rcy, &rint) == 3 &&
+					    rcx >= 64 && rcy >= 64 && rcx <= 4096 && rcy <= 4096 && !(rcx & 1) &&
+					    !(rcy & 1) && rint >= 100000 && rint <= 1000000) {
+						active_cx = rcx;
+						active_cy = rcy;
+						active_interval = rint;
+					}
 				}
+				CloseHandle(hfile);
 			}
-
-			CloseHandle(file);
 		}
 	}
 
-	if (new_obs_cx != obs_cx || new_obs_cy != obs_cy || new_obs_interval != obs_interval) {
-		AddVideoFormat(VideoFormat::NV12, new_obs_cx, new_obs_cy, new_obs_interval);
-		AddVideoFormat(VideoFormat::I420, new_obs_cx, new_obs_cy, new_obs_interval);
-		AddVideoFormat(VideoFormat::YUY2, new_obs_cx, new_obs_cy, new_obs_interval);
-		SetVideoFormat(VideoFormat::NV12, new_obs_cx, new_obs_cy, new_obs_interval);
+	// Advertise active/last resolution FIRST across all four common DirectShow pixel formats
+	// (NV12, YUY2, I420, RGB32), followed by full 4K/1440p/1080p/720p/480p presets so apps
+	// like stop-motion capture software never cap at 1280x720 or miss YUY2/RGB32 high-res modes.
+	std::vector<std::tuple<uint32_t, uint32_t, uint64_t>> seen;
+	auto addPreset = [&](uint32_t cx, uint32_t cy, uint64_t interval) {
+		for (const auto &entry : seen) {
+			if (std::get<0>(entry) == cx && std::get<1>(entry) == cy &&
+			    std::get<2>(entry) == interval)
+				return;
+		}
+		seen.emplace_back(cx, cy, interval);
+		AddVideoFormat(VideoFormat::NV12, (int)cx, (int)cy, (long long)interval);
+		AddVideoFormat(VideoFormat::YUY2, (int)cx, (int)cy, (long long)interval);
+		AddVideoFormat(VideoFormat::I420, (int)cx, (int)cy, (long long)interval);
+		AddVideoFormat(VideoFormat::XRGB, (int)cx, (int)cy, (long long)interval);
+	};
 
-		obs_cx = new_obs_cx;
-		obs_cy = new_obs_cy;
-		obs_interval = new_obs_interval;
-	}
+	// Default to landscape (standard webcam 16:9) so apps never get trapped in a portrait pin
+	// when the phone was briefly held upright, while still exposing portrait resolutions in the list.
+	uint32_t default_cx = active_cx >= active_cy ? active_cx : active_cy;
+	uint32_t default_cy = active_cx >= active_cy ? active_cy : active_cx;
+
+	addPreset(default_cx, default_cy, active_interval);
+	if (active_cx != default_cx || active_cy != default_cy)
+		addPreset(active_cx, active_cy, active_interval);
+	addPreset(3840, 2160, 333333);
+	addPreset(2560, 1440, 333333);
+	addPreset(1920, 1080, 166666);
+	addPreset(1920, 1080, 333333);
+	addPreset(1280, 720, 166666);
+	addPreset(1280, 720, 333333);
+	addPreset(640, 480, 333333);
+	addPreset(1080, 1920, 333333);
+	addPreset(2160, 3840, 333333);
+
+	SetVideoFormat(VideoFormat::NV12, (int)default_cx, (int)default_cy, (long long)active_interval);
+	obs_cx = default_cx;
+	obs_cy = default_cy;
+	obs_interval = active_interval;
 
 	/* ---------------------------------------- */
 
@@ -176,6 +193,9 @@ void VCamFilter::Thread()
 	obs_interval = (uint64_t)GetInterval();
 	filter_cx = obs_cx;
 	filter_cy = obs_cy;
+	format = GetVideoFormat();
+	top_down = IsTopDown();
+	enum target_format tfmt = to_target_format(format, top_down);
 
 	/* ---------------------------------------- */
 	/* load placeholder image                   */
@@ -190,8 +210,8 @@ void VCamFilter::Thread()
 	/* Created dynamically based on output resolution changes */
 	placeholder.scaled_data = nullptr;
 
-	nv12_scale_init(&scaler, TARGET_FORMAT_NV12, obs_cx, obs_cy, obs_cx, obs_cy);
-	nv12_scale_init(&placeholder.scaler, TARGET_FORMAT_NV12, obs_cx, obs_cy, placeholder.cx, placeholder.cy);
+	nv12_scale_init(&scaler, tfmt, obs_cx, obs_cy, obs_cx, obs_cy);
+	nv12_scale_init(&placeholder.scaler, tfmt, obs_cx, obs_cy, placeholder.cx, placeholder.cy);
 
 	UpdatePlaceholder();
 
@@ -279,17 +299,13 @@ void VCamFilter::Frame(uint64_t ts)
 	}
 
 	VideoFormat current_format = GetVideoFormat();
+	bool current_top_down = IsTopDown();
 
-	if (current_format != format) {
+	if (current_format != format || current_top_down != top_down) {
 		/* The output format changed, update the scalers */
-		if (current_format == VideoFormat::I420)
-			scaler.format = placeholder.scaler.format = TARGET_FORMAT_I420;
-		else if (current_format == VideoFormat::YUY2)
-			scaler.format = placeholder.scaler.format = TARGET_FORMAT_YUY2;
-		else
-			scaler.format = placeholder.scaler.format = TARGET_FORMAT_NV12;
-
+		scaler.format = placeholder.scaler.format = to_target_format(current_format, current_top_down);
 		format = current_format;
+		top_down = current_top_down;
 
 		UpdatePlaceholder();
 	}
@@ -352,6 +368,6 @@ void VCamFilter::UpdatePlaceholder(void)
    resolution and format */
 const int VCamFilter::GetOutputBufferSize(void)
 {
-	int bits = VFormatBits(format);
-	return GetCX() * GetCY() * bits / 8;
+	int bits = VFormatBits(GetVideoFormat());
+	return (int)((size_t)GetCX() * (size_t)GetCY() * (size_t)bits / 8);
 }

@@ -13,6 +13,7 @@ const dgram=require('node:dgram');
 const {AudioOutput}=require('./lib/audio-output.cjs');
 const { parsePairing,pinnedSocket,pairWithPin,WifiDiscovery,wifiRequest,measureWifi } = require('./lib/wifi.cjs');
 const { IosCameraBridge } = require('./lib/ios-camera.cjs');
+const { DEFAULT_ADJUST, sanitizeAdjust } = require('./lib/video-adjust.cjs');
 
 function phoneRequest(port, endpoint, body = {}) {
   return new Promise((resolve, reject) => {
@@ -39,6 +40,7 @@ async function startServer(options = {}) {
   const heartbeat=dgram.createSocket('udp4');
   let outputMonitor;
   let previewEnabled=true, pauseOnLock=true;
+  let videoAdjust = { ...DEFAULT_ADJUST };
   const setPreview=enabled=>{previewEnabled=!!enabled;sendState();if(previewEnabled){for(const client of ws.clients){client.waitingKey=true;if(codecConfig&&client.readyState===WebSocket.OPEN)client.send(codecConfig);}keyFrame();}};
   let pair = null, transport = 'usb', networkTest = null, cameraCatalog = [];
   let ios;
@@ -68,7 +70,7 @@ async function startServer(options = {}) {
   }
   heartbeat.on('message',(data,remote)=>{if(remote.address==='127.0.0.1'&&data.toString()==='DroidVideoDecoded1'){lastObs=Date.now();maintainOutput();}});
   const frameWs = new WebSocketServer({noServer:true,maxPayload:24*1024*1024,perMessageDeflate:false});
-  const state = () => ({previewEnabled,pauseOnLock,ios:ios?.info()||{active:false,ips:[],url:'',connected:false},backgroundAvailable:!!options.enterBackground,components:options.components?.status()||{available:false},virtualCamera:{...virtual.status(),enabled:cameraRequested},microphone:audioOutput.status(),type:'status',connected,status:lastStatus,error:streamError,transport,networkTest});
+  const state = () => ({previewEnabled,pauseOnLock,videoAdjust,platform:process.platform,ios:ios?.info()||{active:false,ips:[],url:'',connected:false},backgroundAvailable:!!options.enterBackground,components:options.components?.status()||{available:false},virtualCamera:{...virtual.status(),enabled:cameraRequested},microphone:audioOutput.status(),type:'status',connected,status:lastStatus,error:streamError,transport,networkTest});
   const sendState = () => {
     const snap = state();
     const text = JSON.stringify(snap);
@@ -246,7 +248,7 @@ async function startServer(options = {}) {
     let url;
     try { url = new URL(req.url, base); } catch { return json(400, { error: 'Invalid URL' }); }
     if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
-      return json(200, { token, obsSource:'DroidVideo Camera + Audio', version: '0.5.1', apkDownloadUrl: 'https://github.com/devkos1/droidvideo/releases/latest', hasBundledApk: fs.existsSync(apkFile) });
+      return json(200, { token, platform: process.platform, obsSource:'DroidVideo Camera + Audio', version: '0.6.0', apkDownloadUrl: 'https://github.com/devkos1/droidvideo/releases/latest', hasBundledApk: fs.existsSync(apkFile) });
     }
     if (url.pathname.startsWith('/api/')) {
       if (req.method !== 'POST' || req.headers['x-droidvideo-token'] !== token || (req.headers.origin && req.headers.origin !== base)) return json(403, { error: 'Invalid session' });
@@ -266,10 +268,12 @@ async function startServer(options = {}) {
             value = { devices, wifiDevices: discovery.list() };
             break;
           }
-          case '/adb':
+          case '/adb': {
             if (connected) throw new Error('Disconnect before changing the ADB path.');
-            if (typeof body.path !== 'string' || !path.isAbsolute(body.path) || path.basename(body.path).toLowerCase() !== 'adb.exe' || !fs.existsSync(body.path)) throw new Error('Enter the full path to an existing adb.exe file.');
+            const expectedBase = process.platform === 'win32' ? 'adb.exe' : 'adb';
+            if (typeof body.path !== 'string' || !path.isAbsolute(body.path) || path.basename(body.path).toLowerCase() !== expectedBase || !fs.existsSync(body.path)) throw new Error(`Enter the full path to an existing ${expectedBase} file.`);
             adb.customPath = body.path; value = { devices: adb.devicesWithStatus ? await adb.devicesWithStatus() : await adb.devices(), wifiDevices: discovery.list() }; break;
+          }
           case '/install':
             value = { result: await adb.install(body.serial, apkFile) }; break;
           case '/connect': {
@@ -322,6 +326,12 @@ async function startServer(options = {}) {
             throw new Error('The native DroidVideo microphone driver is not available yet. Phone audio in OBS does not need a microphone driver.');
           case '/preview': setPreview(body.enabled);value=state();break;
           case '/lock-pause': pauseOnLock=!!body.enabled;sendState();value=state();break;
+          case '/video-adjust':
+            videoAdjust = body?.reset ? { ...DEFAULT_ADJUST } : sanitizeAdjust(body, videoAdjust);
+            virtual.setAdjustments?.(videoAdjust);
+            sendState();
+            value = videoAdjust;
+            break;
           case '/ios-start': value=await ios.start();sendState();break;
           case '/ios-stop': await ios.stop();if(connected&&transport==='ios')await disconnect();value=ios.info();sendState();break;
           case '/ios-info': value=ios.info();break;
@@ -376,10 +386,10 @@ async function startServer(options = {}) {
       return;
     }
     if (req.method !== 'GET') return json(405, { error: 'Method not allowed' });
-    const files = { '/': 'index.html', '/style.css': 'style.css', '/app.js': 'app.js', '/player.js': 'player.js', '/qr.js': 'qr.js', '/icon.svg':'icon.svg', '/icon.ico':'icon.ico', '/i18n.js':'i18n.js', '/virtual-camera.js':'virtual-camera.js' };
+    const files = { '/': 'index.html', '/style.css': 'style.css', '/app.js': 'app.js', '/player.js': 'player.js', '/qr.js': 'qr.js', '/icon.svg':'icon.svg', '/icon.ico':'icon.ico', '/icon.png':'icon.png', '/i18n.js':'i18n.js', '/virtual-camera.js':'virtual-camera.js' };
     const filename = files[url.pathname];
     if (!filename) return json(404, { error: 'Not found' });
-    const type = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg':'image/svg+xml', '.ico':'image/x-icon' }[path.extname(filename)];
+    const type = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg':'image/svg+xml', '.ico':'image/x-icon', '.png':'image/png' }[path.extname(filename)];
     res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
     fs.createReadStream(path.join(__dirname, 'public', filename)).pipe(res);
   });

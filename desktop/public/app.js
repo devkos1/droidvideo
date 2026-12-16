@@ -17,6 +17,18 @@ let iosInfo = { active: false, ips: [], url: '', token: '', port: 0, connected: 
 let iosLoading = false;
 let pauseOnLock = true;
 let focusPeakingPref = true;
+let platform = 'win32';
+const DEFAULT_ADJUST = { brightness: 0, contrast: 0, gamma: 0, saturation: 0, temperature: 0, tint: 0, sharpness: 0, flipV: false, digitalZoom: 1, panX: 0, panY: 0 };
+let videoAdjust = { ...DEFAULT_ADJUST };
+const LOOK_PRESETS = {
+  natural: { brightness: 0, contrast: 0, gamma: 0, saturation: 0, temperature: 0, tint: 0, sharpness: 0 },
+  crisp:   { brightness: 2, contrast: 12, gamma: 4, saturation: 10, temperature: 0, tint: 0, sharpness: 35 },
+  warm:    { brightness: 4, contrast: 6, gamma: 6, saturation: 12, temperature: 16, tint: 2, sharpness: 15 },
+  cool:    { brightness: 2, contrast: 8, gamma: 2, saturation: 4, temperature: -16, tint: -2, sharpness: 20 },
+  cinema:  { brightness: -4, contrast: 20, gamma: -6, saturation: -14, temperature: 10, tint: -4, sharpness: 22 },
+  bw:      { brightness: 0, contrast: 22, gamma: 0, saturation: -100, temperature: 0, tint: 0, sharpness: 25 }
+};
+const PROFILES_KEY = 'dv_profiles_v1';
 let previewEnabled = true;
 let backgroundAvailable = false;
 let busy = false;
@@ -113,6 +125,77 @@ function liveControl(body) {
   if (now - lastLiveDragMs < 70) return;
   lastLiveDragMs = now;
   api('control', body).catch(() => {});
+}
+
+let lastAdjustDragMs = 0;
+function pushAdjust(patch, immediate = false) {
+  videoAdjust = { ...videoAdjust, ...patch };
+  player?.setAdjustments(videoAdjust);
+  syncAdjustUi();
+  const now = performance.now();
+  if (!immediate && now - lastAdjustDragMs < 50) return;
+  lastAdjustDragMs = now;
+  api('video-adjust', videoAdjust).catch(() => {});
+}
+
+function activeLookName() {
+  for (const [name, p] of Object.entries(LOOK_PRESETS)) {
+    if (Object.keys(p).every(k => Number(videoAdjust[k] || 0) === p[k])) return name;
+  }
+  return 'custom';
+}
+
+function syncAdjustUi() {
+  const fields = [
+    ['adjBrightness', 'adjBrightnessVal', 'brightness', v => `${v > 0 ? '+' : ''}${v}`],
+    ['adjContrast', 'adjContrastVal', 'contrast', v => `${v > 0 ? '+' : ''}${v}`],
+    ['adjGamma', 'adjGammaVal', 'gamma', v => `${v > 0 ? '+' : ''}${v}`],
+    ['adjSaturation', 'adjSaturationVal', 'saturation', v => `${v > 0 ? '+' : ''}${v}`],
+    ['adjTemperature', 'adjTemperatureVal', 'temperature', v => `${v > 0 ? '+' : ''}${v}`],
+    ['adjTint', 'adjTintVal', 'tint', v => `${v > 0 ? '+' : ''}${v}`],
+    ['adjSharpness', 'adjSharpnessVal', 'sharpness', v => `${v}%`],
+    ['adjDigitalZoom', 'adjDigitalZoomVal', 'digitalZoom', v => `${Number(v).toFixed(2)}×`],
+    ['adjPanX', 'adjPanXVal', 'panX', v => `${v > 0 ? '+' : ''}${v}%`],
+    ['adjPanY', 'adjPanYVal', 'panY', v => `${v > 0 ? '+' : ''}${v}%`]
+  ];
+  for (const [inputId, outId, key, fmt] of fields) {
+    const input = $(inputId);
+    if (input && document.activeElement !== input) input.value = String(videoAdjust[key]);
+    const out = $(outId);
+    if (out) out.textContent = fmt(videoAdjust[key]);
+  }
+  if ($('adjFlipV') && document.activeElement !== $('adjFlipV')) $('adjFlipV').checked = !!videoAdjust.flipV;
+  const zoomed = (videoAdjust.digitalZoom || 1) > 1.001;
+  if ($('adjPanX')) $('adjPanX').disabled = !zoomed;
+  if ($('adjPanY')) $('adjPanY').disabled = !zoomed;
+  const look = activeLookName();
+  for (const btn of document.querySelectorAll('.look-btn')) {
+    btn.classList.toggle('active', btn.dataset.look === look);
+  }
+  const badge = $('imageBadge');
+  if (badge) {
+    const tags = [];
+    if (look !== 'natural') tags.push(look === 'bw' ? 'B&W' : look[0].toUpperCase() + look.slice(1));
+    if (zoomed) tags.push(`${Number(videoAdjust.digitalZoom).toFixed(1)}×`);
+    if (videoAdjust.flipV) tags.push('Flip');
+    badge.textContent = tags.length ? tags.join(' · ') : t('Natural', 'Natúr');
+  }
+}
+
+function loadProfiles() {
+  try { return JSON.parse(localStorage.getItem(PROFILES_KEY) || '{}') || {}; } catch { return {}; }
+}
+
+function renderProfiles(selected = '') {
+  const sel = $('profileSelect');
+  if (!sel) return;
+  const map = loadProfiles();
+  const names = Object.keys(map).sort();
+  sel.replaceChildren();
+  sel.add(new Option(names.length ? t('— Select profile —', '— Profil választása —') : t('No saved profiles', 'Nincs mentett profil'), ''));
+  for (const name of names) sel.add(new Option(name, name));
+  if (selected && map[selected]) sel.value = selected;
+  if ($('deleteProfileBtn')) $('deleteProfileBtn').disabled = !sel.value;
 }
 
 function loadModes(preferred) {
@@ -355,6 +438,12 @@ function sync(next) {
   const wasConnected = connected;
   previewEnabled = next.previewEnabled !== false;
   if (typeof next.pauseOnLock === 'boolean') pauseOnLock = next.pauseOnLock;
+  if (next.platform) platform = next.platform;
+  if (next.videoAdjust) {
+    videoAdjust = { ...DEFAULT_ADJUST, ...next.videoAdjust };
+    player?.setAdjustments(videoAdjust);
+    syncAdjustUi();
+  }
   if (next.ios) iosInfo = next.ios;
   backgroundAvailable = !!next.backgroundAvailable;
   if (!previewEnabled) hasFrame = false;
@@ -445,31 +534,55 @@ function render() {
     : t('No phone connected', 'Nincs telefon');
 
   // Output badges (start screen + live view + setup dialog)
+  const isLinux = platform === 'linux' || components.platform === 'linux';
   const obsOk = !!components.obsInstalled;
   const obsUpd = !!components.obsUpdateRequired;
   const camOk = !!components.cameraInstalled;
+  const camUpd = !!components.cameraUpdateAvailable;
   for (const el of [$('obsBadgeStart'), $('obsBadgeLive')]) {
-    setBadge(el, obsOk, obsUpd, t('✓ Installed', '✓ Telepítve'), t('Update needed', 'Frissítés kell'), t('Not installed', 'Nincs telepítve'));
+    setBadge(el, obsOk, obsUpd, isLinux ? t('✓ Ready (V4L2)', '✓ Kész (V4L2)') : t('✓ Installed', '✓ Telepítve'), t('Update needed', 'Frissítés kell'), isLinux ? t('Needs v4l2loopback', 'v4l2loopback kell') : t('Not installed', 'Nincs telepítve'));
   }
-  setBadge($('camBadgeStart'), camOk, false, t('✓ Installed', '✓ Telepítve'), '', t('Not installed', 'Nincs telepítve'));
+  setBadge($('camBadgeStart'), camOk && !camUpd, camUpd, t('✓ Installed', '✓ Telepítve'), t('Update available', 'Frissítés elérhető'), t('Not installed', 'Nincs telepítve'));
 
-  const obsBtnLabel = obsUpd ? t('Update plug-in', 'Bővítmény frissítése') : obsOk ? t('Reinstall', 'Újratelepítés') : t('Install', 'Telepítés');
+  if ($('vcamTitleStart')) $('vcamTitleStart').textContent = isLinux ? t('Linux virtual camera (v4l2loopback)', 'Linux virtuális kamera (v4l2loopback)') : t('Windows virtual camera', 'Windows virtuális kamera');
+  if ($('vcamTitleLive')) $('vcamTitleLive').textContent = isLinux ? t('Linux virtual camera', 'Linux virtuális kamera') : t('Windows virtual camera', 'Windows virtuális kamera');
+  if ($('vcamTitleModal')) $('vcamTitleModal').textContent = isLinux ? t('Linux virtual camera (v4l2loopback)', 'Linux virtuális kamera (v4l2loopback)') : t('Windows virtual camera', 'Windows virtuális kamera');
+  if ($('adbPathLabel')) $('adbPathLabel').textContent = isLinux ? t('Custom adb path (optional)', 'Saját adb útvonala (opcionális)') : t('Custom adb.exe path (optional)', 'Saját adb.exe útvonala (opcionális)');
+  if ($('adbPath')) $('adbPath').placeholder = isLinux ? '/usr/bin/adb' : 'C:\\platform-tools\\adb.exe';
+  if ($('obsHintStart') && isLinux) $('obsHintStart').textContent = t('In OBS on Linux, add Sources → + → Video Capture Device (V4L2) → DroidVideo Camera.', 'Linuxon az OBS-ben: Források → + → Video Capture Device (V4L2) → DroidVideo Camera.');
+  if ($('obsHintLive') && isLinux) $('obsHintLive').textContent = t('Sources → + → Video Capture Device (V4L2) → DroidVideo Camera', 'Források → + → Video Capture Device (V4L2) → DroidVideo Camera');
+
+  const obsBtnLabel = isLinux ? t('Setup V4L2', 'V4L2 beállítás') : obsUpd ? t('Update plug-in', 'Bővítmény frissítése') : obsOk ? t('Reinstall', 'Újratelepítés') : t('Install', 'Telepítés');
   for (const btn of [$('setupObsStart'), $('setupObsLive'), $('setupObsModal')]) {
     btn.disabled = busy || !components.available;
     btn.textContent = obsBtnLabel;
   }
   for (const btn of [$('setupCamStart'), $('setupCamModal')]) {
     btn.disabled = busy || !components.available;
-    btn.textContent = camOk ? t('Reinstall', 'Újratelepítés') : t('Install', 'Telepítés');
+    btn.textContent = camUpd ? t('Update camera', 'Kamera frissítése') : camOk ? t('Reinstall', 'Újratelepítés') : t('Install', 'Telepítés');
   }
-  $('setupObsStatus').textContent = obsOk
-    ? t('Installed. In OBS Studio, add Sources → + → DroidVideo Camera + Audio.', 'Telepítve. Az OBS-ben: Források → + → DroidVideo Camera + Audio.')
-    : obsUpd
-      ? t('An older OBS plug-in is installed. Close OBS and click Update.', 'Régi OBS-bővítmény van fent. Zárd be az OBS-t és frissítsd.')
-      : t('Close OBS completely, then click Install.', 'Zárd be teljesen az OBS-t, majd kattints a Telepítésre.');
-  $('setupCamStatus').textContent = camOk
-    ? t('Installed. Choose “DroidVideo Camera” in Discord, Zoom, Teams, or your browser.', 'Telepítve. Válaszd a „DroidVideo Camera” eszközt Discordban, Zoomban vagy böngészőben.')
-    : t('Installs the 64-bit DirectShow virtual camera for video call apps.', 'Telepíti a 64 bites virtuális kamerát videóhívó appokhoz.');
+  if ($('updateCamLive')) {
+    $('updateCamLive').hidden = !camUpd;
+    $('updateCamLive').disabled = busy;
+  }
+  $('setupObsStatus').textContent = isLinux
+    ? (camOk
+      ? t(`Ready (${components.cameraDevice || '/dev/video*'}). Add Video Capture Device (V4L2) in OBS Studio.`, `Kész (${components.cameraDevice || '/dev/video*'}). OBS-ben add hozzá: Video Capture Device (V4L2).`)
+      : t('Install ffmpeg and v4l2loopback-dkms, then click Setup to create the virtual camera for OBS and apps.', 'Telepítsd az ffmpeg és v4l2loopback-dkms csomagokat, majd kattints a beállításra.'))
+    : obsOk
+      ? t('Installed. In OBS Studio, add Sources → + → DroidVideo Camera + Audio.', 'Telepítve. Az OBS-ben: Források → + → DroidVideo Camera + Audio.')
+      : obsUpd
+        ? t('An older OBS plug-in is installed. Close OBS and click Update.', 'Régi OBS-bővítmény van fent. Zárd be az OBS-t és frissítsd.')
+        : t('Close OBS completely, then click Install.', 'Zárd be teljesen az OBS-t, majd kattints a Telepítésre.');
+  $('setupCamStatus').textContent = isLinux
+    ? (camOk
+      ? t(`Active at ${components.cameraDevice || '/dev/video*'}. Select “DroidVideo Camera” in Zoom, Discord, Chrome, Firefox, or OBS.`, `Aktív (${components.cameraDevice || '/dev/video*'}). Válaszd a „DroidVideo Camera” eszközt Zoomban, Discordban vagy OBS-ben.`)
+      : t('Loads the v4l2loopback kernel module (requires ffmpeg + v4l2loopback-dkms).', 'Betölti a v4l2loopback modulját (ffmpeg + v4l2loopback-dkms szükséges).'))
+    : camUpd
+      ? t('A newer virtual camera driver (4K YUY2/I420/RGB32 + 32-bit app support) is ready. Click Update camera.', 'Újabb virtuális kamera meghajtó érhető el (4K YUY2/I420/RGB32 + 32 bites támogatás). Kattints a frissítésre.')
+      : camOk
+        ? t('Installed (64-bit & 32-bit, up to 4K NV12/YUY2/I420/RGB32). Choose “DroidVideo Camera” in your video or stop-motion app.', 'Telepítve (64 és 32 bites, 4K NV12/YUY2/I420/RGB32). Válaszd a „DroidVideo Camera” eszközt.')
+        : t('Installs the 64-bit & 32-bit DirectShow virtual camera (up to 4K) for video call and stop-motion apps.', 'Telepíti a 64 és 32 bites virtuális kamerát (4K-ig) videóhívó és stop-motion appokhoz.');
 
   // Live view controls
   $('live').hidden = !streaming || !hasFrame;
@@ -731,16 +844,24 @@ $('disconnectTop').addEventListener('click', () => action(async () => {
 }));
 $('language').addEventListener('click', () => {
   toggleLanguage();
+  syncAdjustUi();
+  renderProfiles($('profileSelect')?.value || '');
   render();
   if (connected) action(refreshAudio);
 });
 $('licenses').addEventListener('click', () => action(() => api('licenses')));
 
 for (const id of ['setupObsStart', 'setupObsLive', 'setupObsModal']) {
-  $(id).addEventListener('click', () => installComponent('setup-obs', t('OBS plug-in ready! Reopen OBS and add DroidVideo Camera + Audio.', 'OBS-bővítmény kész! Nyisd újra az OBS-t: Források → + → DroidVideo Camera + Audio.')));
+  $(id).addEventListener('click', () => installComponent(platform === 'linux' ? 'setup-camera' : 'setup-obs',
+    platform === 'linux'
+      ? t('Linux virtual camera ready! Add Video Capture Device (V4L2) in OBS.', 'Linux virtuális kamera kész! OBS-ben add hozzá: Video Capture Device (V4L2).')
+      : t('OBS plug-in ready! Reopen OBS and add DroidVideo Camera + Audio.', 'OBS-bővítmény kész! Nyisd újra az OBS-t: Források → + → DroidVideo Camera + Audio.')));
 }
-for (const id of ['setupCamStart', 'setupCamModal']) {
-  $(id).addEventListener('click', () => installComponent('setup-camera', t('Windows virtual camera installed! Choose “DroidVideo Camera” in your video app.', 'Windows virtuális kamera telepítve! Válaszd a „DroidVideo Camera” eszközt.')));
+for (const id of ['setupCamStart', 'setupCamModal', 'updateCamLive']) {
+  $(id).addEventListener('click', () => installComponent('setup-camera',
+    platform === 'linux'
+      ? t('Linux virtual camera (v4l2loopback) is ready!', 'Linux virtuális kamera (v4l2loopback) elkészült!')
+      : t('Virtual camera ready! Reopen your video or stop-motion app and select “DroidVideo Camera”.', 'Virtuális kamera kész! Nyisd újra a videó- vagy stop-motion appot és válaszd a „DroidVideo Camera” eszközt.')));
 }
 
 $('virtualSwitch').addEventListener('change', () => {
@@ -787,12 +908,94 @@ for (const name of ['zoom', 'exposure']) {
   $(name).addEventListener('change', () => action(async () => { status = await api('control', { [name]: Number($(name).value) }); }));
 }
 
-$('proDetails').addEventListener('toggle', () => {
-  if (!$('proDetails').open) return;
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  requestAnimationFrame(() => {
-    $('proDetails').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' });
+for (const detailsId of ['imageDetails', 'proDetails']) {
+  $(detailsId)?.addEventListener('toggle', () => {
+    if (!$(detailsId).open) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => {
+      $(detailsId).scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' });
+    });
   });
+}
+
+// Camo-style Image & Framing controls (live preview + virtual camera + OBS)
+for (const btn of document.querySelectorAll('.look-btn')) {
+  btn.addEventListener('click', () => {
+    const preset = LOOK_PRESETS[btn.dataset.look];
+    if (preset) pushAdjust(preset, true);
+  });
+}
+const ADJUST_BINDINGS = [
+  ['adjBrightness', 'brightness'],
+  ['adjContrast', 'contrast'],
+  ['adjGamma', 'gamma'],
+  ['adjSaturation', 'saturation'],
+  ['adjTemperature', 'temperature'],
+  ['adjTint', 'tint'],
+  ['adjSharpness', 'sharpness'],
+  ['adjDigitalZoom', 'digitalZoom'],
+  ['adjPanX', 'panX'],
+  ['adjPanY', 'panY']
+];
+for (const [id, key] of ADJUST_BINDINGS) {
+  $(id)?.addEventListener('input', () => pushAdjust({ [key]: Number($(id).value) }, false));
+  $(id)?.addEventListener('change', () => pushAdjust({ [key]: Number($(id).value) }, true));
+}
+$('adjFlipV')?.addEventListener('change', () => pushAdjust({ flipV: $('adjFlipV').checked }, true));
+$('resetImageBtn')?.addEventListener('click', () => {
+  videoAdjust = { ...DEFAULT_ADJUST };
+  player?.setAdjustments(videoAdjust);
+  syncAdjustUi();
+  api('video-adjust', { reset: true }).catch(() => {});
+  toast(t('Image & framing reset.', 'Kép és képkivágás visszaállítva.'));
+});
+
+$('saveProfileBtn')?.addEventListener('click', () => {
+  const existing = $('profileSelect')?.value || '';
+  $('profileNameInput').value = existing || 'Studio';
+  $('profileDialog').showModal();
+  $('profileNameInput').focus();
+  $('profileNameInput').select();
+});
+$('cancelProfileBtn')?.addEventListener('click', () => $('profileDialog').close());
+$('profileForm')?.addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('profileNameInput').value.trim();
+  if (!name) return;
+  const map = loadProfiles();
+  map[name] = {
+    videoAdjust: { ...videoAdjust },
+    mirror: !!$('mirror')?.checked,
+    rotationOverride: Number($('rotationOverride')?.value ?? -1)
+  };
+  localStorage.setItem(PROFILES_KEY, JSON.stringify(map));
+  $('profileDialog').close();
+  renderProfiles(name);
+  toast(t(`Profile “${name}” saved.`, `„${name}” profil elmentve.`));
+});
+$('profileSelect')?.addEventListener('change', () => {
+  const name = $('profileSelect').value;
+  if ($('deleteProfileBtn')) $('deleteProfileBtn').disabled = !name;
+  if (!name) return;
+  const p = loadProfiles()[name];
+  if (!p) return;
+  if (p.videoAdjust) pushAdjust(p.videoAdjust, true);
+  if (connected) {
+    const ctrl = {};
+    if (typeof p.mirror === 'boolean') ctrl.mirror = p.mirror;
+    if (Number.isInteger(p.rotationOverride)) ctrl.rotationOverride = p.rotationOverride;
+    if (Object.keys(ctrl).length) api('control', ctrl).then(s => { status = s; render(); }).catch(() => {});
+  }
+  toast(t(`Profile “${name}” applied.`, `„${name}” profil alkalmazva.`));
+});
+$('deleteProfileBtn')?.addEventListener('click', () => {
+  const name = $('profileSelect')?.value;
+  if (!name) return;
+  const map = loadProfiles();
+  delete map[name];
+  localStorage.setItem(PROFILES_KEY, JSON.stringify(map));
+  renderProfiles();
+  toast(t(`Profile “${name}” deleted.`, `„${name}” profil törölve.`));
 });
 
 $('lockAllBtn').addEventListener('click', () => action(async () => {
@@ -853,6 +1056,7 @@ $('video').addEventListener('click', event => {
   if (x < 0 || x > 1 || y < 0 || y > 1) return;
   showFocusMarker(event);
   if (status.mirror) x = 1 - x;
+  if (videoAdjust.flipV) y = 1 - y;
   const rotation = status.rotation || 0;
   if (rotation === 90) [x, y] = [y, 1 - x];
   else if (rotation === 180) [x, y] = [1 - x, 1 - y];
@@ -897,6 +1101,9 @@ $('recommend').addEventListener('click', () => {
 async function init() {
   translate();
   bootstrap = await fetch('/api/bootstrap').then(r => r.json());
+  if (bootstrap.platform) platform = bootstrap.platform;
+  renderProfiles();
+  syncAdjustUi();
   const apkUrl = bootstrap.apkDownloadUrl || 'https://github.com/devkos1/droidvideo/releases/latest';
   renderQrSvg($('apkQr'), apkUrl, t('QR code to download DroidVideo Android app', 'QR-kód a DroidVideo Android app letöltéséhez'));
   renderQrSvg($('apkQrModal'), apkUrl, t('QR code to download DroidVideo Android app', 'QR-kód a DroidVideo Android app letöltéséhez'));

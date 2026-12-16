@@ -3,9 +3,14 @@
 
 /* ========================================================================= */
 
-static const REGPINTYPES AMSMediaTypesV = {&MEDIATYPE_Video, &MEDIASUBTYPE_NV12};
+static const REGPINTYPES AMSMediaTypesV[] = {
+	{&MEDIATYPE_Video, &MEDIASUBTYPE_NV12},
+	{&MEDIATYPE_Video, &MEDIASUBTYPE_YUY2},
+	{&MEDIATYPE_Video, &MEDIASUBTYPE_IYUV},
+	{&MEDIATYPE_Video, &MEDIASUBTYPE_RGB32},
+};
 
-static const REGFILTERPINS AMSPinVideo = {nullptr, false, true, false, false, &CLSID_NULL, nullptr, 1, &AMSMediaTypesV};
+static const REGFILTERPINS AMSPinVideo = {nullptr, false, true, false, false, &CLSID_NULL, nullptr, 4, AMSMediaTypesV};
 
 HINSTANCE dll_inst = nullptr;
 volatile long locks = 0;

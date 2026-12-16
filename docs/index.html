@@ -22,8 +22,8 @@
     "name": "DroidVideo",
     "url": "https://devkos1.github.io/droidvideo/",
     "downloadUrl": "https://github.com/devkos1/droidvideo/releases/latest",
-    "softwareVersion": "0.5.1",
-    "operatingSystem": "Android 7.0+, iOS 16.4+ (Safari), Windows 10/11 (64-bit)",
+    "softwareVersion": "0.6.0",
+    "operatingSystem": "Android 7.0+, iOS 16.4+ (Safari), Windows 10/11 (64-bit), Linux (x64)",
     "applicationCategory": "MultimediaApplication",
     "description": "Free, open-source Android and iPhone webcam and microphone for Windows and OBS Studio over USB, Wi-Fi, or Mobile Hotspot. Alternative to DroidCam, Iriun, iVCam, Camo and MyCam with 4K30/1080p60 video, camera controls, and no watermark.",
     "author": { "@type": "Person", "name": "devkos1", "url": "https://github.com/devkos1" },
@@ -173,14 +173,14 @@
     </nav>
 
     <header>
-      <span class="eyebrow">Android 7.0+ · iPhone &amp; iPad (no app) · Windows 10/11 · Open source</span>
+      <span class="eyebrow">Android 7.0+ · iPhone &amp; iPad (no app) · Windows &amp; Linux · Open source</span>
       <h1>Everything you need in a phone webcam. Nothing paywalled.</h1>
-      <p class="lead">Turn any Android phone or iPhone into a 4K30 or 1080p60 Windows webcam and 48 kHz microphone over USB, Wi-Fi, or Mobile Hotspot — with a native OBS Studio 33+ plugin and an auto-starting Windows virtual camera.</p>
+      <p class="lead">Turn any Android phone or iPhone into a 4K30 or 1080p60 Windows or Linux webcam and 48 kHz microphone over USB, Wi-Fi, or Mobile Hotspot — with Camo-style color &amp; framing controls, Pro manual focus peaking, native OBS Studio 33+ plugin, and 4K virtual camera.</p>
       <div class="actions">
-        <a class="button" href="https://github.com/devkos1/droidvideo/releases/latest">Download v0.5.1 (free)</a>
+        <a class="button" href="https://github.com/devkos1/droidvideo/releases/latest">Download v0.6.0 (free)</a>
         <a class="button secondary" href="https://github.com/devkos1/droidvideo#readme">Read full docs</a>
       </div>
-      <p class="meta-note">Portable Windows EXE (no kernel USB driver, ADB included) · Android APK · Zero-install iOS Safari mode.</p>
+      <p class="meta-note">Windows ZIP &amp; portable EXE · Linux AppImage &amp; deb (v4l2loopback) · Android APK · Zero-install iOS Safari.</p>
     </header>
 
     <img class="shot" src="screenshots/studio.png" width="1280" height="820" alt="DroidVideo desktop app showing live 1080p60 video, audio VU meter, battery telemetry, OBS plugin and Windows virtual camera controls">
@@ -197,16 +197,16 @@
           <p>Hardware H.264 High Profile up to 4K30/1080p60 with 48 kHz AAC-LC phone audio (Voice noise reduction or Studio mode) — or flip mic off for extra video headroom.</p>
         </article>
         <article class="card">
-          <h3>OBS 33+ plugin &amp; virtual camera</h3>
-          <p>Native OBS Studio source (installed in ProgramData with zero legacy warnings) plus a 64-bit DirectShow virtual camera that starts automatically for Zoom, Discord and Teams.</p>
+          <h3>OBS 33+ &amp; 4K virtual camera (Win + Linux)</h3>
+          <p>Native OBS Studio source plus 64-bit &amp; 32-bit Windows DirectShow (up to 4K NV12/YUY2/I420/RGB32 for stop-motion &amp; calls) and Linux v4l2loopback output.</p>
         </article>
         <article class="card">
           <h3>USB, Wi-Fi &amp; Mobile Hotspot</h3>
           <p>Bundled ADB works out of the box over USB. Wireless mode auto-discovers phones on Wi-Fi or your phone's hotspot and pairs with a 6-digit TLS 1.2 code.</p>
         </article>
         <article class="card">
-          <h3>Pro mode &amp; green focus peaking</h3>
-          <p>Collapsible Pro drawer on PC and phone: manual focus with live green focus peaking (preview-only), manual ISO &amp; shutter, AE/AWB lock, lens picker, zoom, OIS/EIS, torch, OLED dim, and gravity rotation.</p>
+          <h3>Image, Framing &amp; Pro focus peaking</h3>
+          <p>Live color grading (brightness, contrast, gamma, saturation, temp, tint, sharpness), digital zoom &amp; pan, vertical flip, looks &amp; saved profiles, plus Pro manual focus with green focus peaking.</p>
         </article>
         <article class="card">
           <h3>Privacy by design</h3>
@@ -282,8 +282,8 @@
         <article class="card">
           <h3>Android (USB, Wi-Fi or Hotspot)</h3>
           <ol>
-            <li>Open <strong>DroidVideo-0.5.1-Windows.exe</strong> on your PC.</li>
-            <li>Scan the QR code to install <strong>DroidVideo-0.5.1-Android.apk</strong> — or plug in USB and click <strong>Install phone app</strong>.</li>
+            <li>Extract <strong>DroidVideo-0.6.0-Windows-x64.zip</strong> (or Linux AppImage / deb) and open DroidVideo.</li>
+            <li>Scan the QR code to install <strong>DroidVideo-0.6.0-Android.apk</strong> — or plug in USB and click <strong>Install phone app</strong>.</li>
             <li>Follow the interactive phone checklist (permissions + USB debugging or 6-digit Wi-Fi code).</li>
             <li>Click <strong>Connect &amp; Start</strong> on Windows.</li>
           </ol>
@@ -291,7 +291,7 @@
         <article class="card">
           <h3>iPhone / iPad (no app needed)</h3>
           <ol>
-            <li>Open <strong>DroidVideo-0.5.1-Windows.exe</strong> and switch Step 1 to <strong>iPhone / iPad (no app)</strong>.</li>
+            <li>Open DroidVideo (Windows or Linux) and switch Step 1 to <strong>iPhone / iPad (no app)</strong>.</li>
             <li>Scan the QR code with the iPhone Camera app (iOS 16.4+ Safari on the same Wi-Fi or hotspot).</li>
             <li>First time only: tap <strong>Show Details → visit this website</strong>.</li>
             <li>Allow camera access and tap <strong>Start camera</strong>.</li>

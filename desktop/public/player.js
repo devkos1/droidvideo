@@ -12,6 +12,8 @@ export class CameraPlayer {
     this.rotation = 0;
     this.mirror = false;
     this.focusPeaking = false;
+    this.adjust = { brightness: 0, contrast: 0, gamma: 0, saturation: 0, temperature: 0, tint: 0, sharpness: 0, flipV: false, digitalZoom: 1, panX: 0, panY: 0 };
+    this.hasColorFilter = false;
     this.waitingKey = true;
     this.closed = false;
     this.config = null;
@@ -38,6 +40,7 @@ export class CameraPlayer {
         const state = JSON.parse(event.data);
         this.rotation = state.status?.rotation || 0;
         this.mirror = !!state.status?.mirror;
+        if (state.videoAdjust) this.setAdjustments(state.videoAdjust);
         if (!state.connected || !['streaming', 'starting'].includes(state.status?.phase)) {
           this.clear();
           this.waitingKey = true;
@@ -87,6 +90,46 @@ export class CameraPlayer {
 
   setFocusPeaking(enabled) {
     this.focusPeaking = !!enabled;
+  }
+
+  setAdjustments(next) {
+    if (!next) return;
+    this.adjust = { ...this.adjust, ...next };
+    const a = this.adjust;
+    this.hasColorFilter = !!(a.brightness || a.contrast || a.gamma || a.saturation || a.temperature || a.tint || a.sharpness);
+    if (!this.hasColorFilter) return;
+    const gExp = Math.pow(2, -(a.gamma || 0) / 50);
+    const c = (100 + (a.contrast || 0)) / 100;
+    const off = 0.5 * (1 - c) + (a.brightness || 0) / 125;
+    for (const id of ['dvFuncR', 'dvFuncG', 'dvFuncB']) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.setAttribute('amplitude', c.toFixed(4));
+        el.setAttribute('exponent', gExp.toFixed(4));
+        el.setAttribute('offset', off.toFixed(4));
+      }
+    }
+    const matEl = document.getElementById('dvColorMatrix');
+    if (matEl) {
+      const s = (100 + (a.saturation || 0)) / 100;
+      const lr = 0.2126, lg = 0.7152, lb = 0.0722;
+      const rg = 1 + (a.temperature || 0) * 0.0045 + (a.tint || 0) * 0.0022;
+      const gg = 1 - (a.tint || 0) * 0.0036;
+      const bg = 1 - (a.temperature || 0) * 0.0045 + (a.tint || 0) * 0.0022;
+      const m = [
+        rg * (lr * (1 - s) + s), rg * (lg * (1 - s)),     rg * (lb * (1 - s)),     0, 0,
+        gg * (lr * (1 - s)),     gg * (lg * (1 - s) + s), gg * (lb * (1 - s)),     0, 0,
+        bg * (lr * (1 - s)),     bg * (lg * (1 - s)),     bg * (lb * (1 - s) + s), 0, 0,
+        0, 0, 0, 1, 0
+      ];
+      matEl.setAttribute('values', m.map(v => v.toFixed(4)).join(' '));
+    }
+    const shEl = document.getElementById('dvSharpenMatrix');
+    if (shEl) {
+      const k = ((a.sharpness || 0) / 100) * 0.65;
+      const center = 1 + 4 * k;
+      shEl.setAttribute('kernelMatrix', `0 ${(-k).toFixed(4)} 0 ${(-k).toFixed(4)} ${center.toFixed(4)} ${(-k).toFixed(4)} 0 ${(-k).toFixed(4)} 0`);
+    }
   }
 
   drawFocusPeaking(w, h) {
@@ -142,9 +185,15 @@ export class CameraPlayer {
               this.canvas.width = w;
               this.canvas.height = h;
             }
+            const zoom = Math.max(1, Number(this.adjust.digitalZoom) || 1);
+            const panX = (Number(this.adjust.panX) || 0) / 100;
+            const panY = (Number(this.adjust.panY) || 0) / 100;
+            const shiftX = -panX * (w * (zoom - 1) / 2);
+            const shiftY = -panY * (h * (zoom - 1) / 2);
             this.context.save();
-            this.context.translate(w / 2, h / 2);
-            if (this.mirror) this.context.scale(-1, 1);
+            this.context.filter = this.hasColorFilter ? 'url(#dvColorFilter)' : 'none';
+            this.context.translate(w / 2 + shiftX, h / 2 + shiftY);
+            this.context.scale(zoom * (this.mirror ? -1 : 1), zoom * (this.adjust.flipV ? -1 : 1));
             this.context.rotate(this.rotation * Math.PI / 180);
             this.context.drawImage(frame, -dw / 2, -dh / 2, dw, dh);
             this.context.restore();
